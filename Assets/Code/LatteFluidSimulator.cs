@@ -9,7 +9,7 @@ public class LatteFluidSimulator : MonoBehaviour
 {
     [Header("Simulation")]
     [SerializeField, Range(32, 256)] private int resolution = 128;
-    [SerializeField, Range(0.05f, 1f)] private float simulationStep = 0.016f;
+    [SerializeField, Range(0.005f, 0.05f)] private float simulationStep = 0.016f;
     [SerializeField, Range(1, 8)] private int pressureIterations = 5;
     [SerializeField, Range(0f, 5f)] private float velocityDamping = 1.5f;
     [SerializeField, Range(0f, 1f)] private float concentrationDamping = 0.004f;
