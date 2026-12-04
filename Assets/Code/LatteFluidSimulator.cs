@@ -11,15 +11,15 @@ public class LatteFluidSimulator : MonoBehaviour
     [SerializeField, Range(32, 256)] private int resolution = 128;
     [SerializeField, Range(0.005f, 0.05f)] private float simulationStep = 0.016f;
     [SerializeField, Range(1, 8)] private int pressureIterations = 5;
-    [SerializeField, Range(0f, 5f)] private float velocityDamping = 1.5f;
+    [SerializeField, Range(0f, 5f)] private float velocityDamping = 1.0f;
     [SerializeField, Range(0f, 1f)] private float concentrationDamping = 0.004f;
-    [SerializeField, Range(0f, 0.2f)] private float diffusion = 0.006f;
+    [SerializeField, Range(0f, 0.2f)] private float diffusion = 0.012f;
 
     [Header("Milk injection")]
-    [SerializeField, Range(0.005f, 0.15f)] private float injectionRadius = 0.035f;
-    [SerializeField, Range(0.1f, 15f)] private float milkRate = 4f;
-    [SerializeField, Range(0f, 10f)] private float outwardPush = 2.5f;
-    [SerializeField, Range(0f, 10f)] private float directionalPush = 2f;
+    [SerializeField, Range(0.005f, 0.15f)] private float injectionRadius = 0.055f;
+    [SerializeField, Range(0.1f, 15f)] private float milkRate = 7f;
+    [SerializeField, Range(0f, 10f)] private float outwardPush = 5f;
+    [SerializeField, Range(0f, 10f)] private float directionalPush = 3f;
 
     [Header("Display")]
     [SerializeField] private Renderer targetRenderer;
