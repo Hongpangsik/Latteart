@@ -13,12 +13,13 @@ public class LatteFluidSimulator : MonoBehaviour
     [SerializeField, Range(1, 8)] private int pressureIterations = 5;
     [SerializeField, Range(0f, 5f)] private float velocityDamping = 1.0f;
     [SerializeField, Range(0f, 1f)] private float concentrationDamping = 0.004f;
-    [SerializeField, Range(0f, 0.2f)] private float diffusion = 0.012f;
+    [SerializeField, Range(0f, 0.2f)] private float diffusion = 0.005f;
 
     [Header("Milk injection")]
-    [SerializeField, Range(0.005f, 0.15f)] private float injectionRadius = 0.055f;
+    [SerializeField, Range(0.005f, 0.15f)] private float injectionRadius = 0.095f;
+    [SerializeField, Range(0f, 1f)] private float foamEdgeThreshold = 0.12f;
     [SerializeField, Range(0.1f, 15f)] private float milkRate = 7f;
-    [SerializeField, Range(0f, 10f)] private float outwardPush = 5f;
+    [SerializeField, Range(0f, 10f)] private float outwardPush = 8f;
     [SerializeField, Range(0f, 10f)] private float directionalPush = 3f;
 
     [Header("Display")]
@@ -84,12 +85,12 @@ public class LatteFluidSimulator : MonoBehaviour
                           Mathf.Lerp(field[At(x0, y1)], field[At(x1, y1)], tx), ty);
     }
 
-    public void Inject(Vector2 uv, Vector2 motionUVPerSecond, float intensity = 1f)
+    public void Inject(Vector2 uv, Vector2 motionUVPerSecond, float intensity = 1f, float radiusScale = 1f, float pushScale = 1f)
     {
         if (milk == null) return;
         if ((uv - Vector2.one * 0.5f).sqrMagnitude >= 0.25f) return;
         intensity = Mathf.Clamp01(intensity);
-        float r = Mathf.Max(0.003f, injectionRadius);
+        float r = Mathf.Clamp(injectionRadius * radiusScale, 0.003f, 0.25f);
         int xmin = Mathf.Max(1, Mathf.FloorToInt((uv.x - r) * n));
         int xmax = Mathf.Min(n - 2, Mathf.CeilToInt((uv.x + r) * n));
         int ymin = Mathf.Max(1, Mathf.FloorToInt((uv.y - r) * n));
@@ -102,11 +103,11 @@ public class LatteFluidSimulator : MonoBehaviour
             Vector2 offset = new Vector2((x + 0.5f) / n, (y + 0.5f) / n) - uv;
             float dist2 = offset.sqrMagnitude;
             if (dist2 > r * r) continue;
-            float falloff = Mathf.Exp(-4f * dist2 / (r * r));
+            float falloff = Mathf.Exp(-2.5f * dist2 / (r * r)) * (1f - Mathf.SmoothStep(0f, 1f, dist2 / (r * r)));
             int k = At(x, y);
             milk[k] = Mathf.Clamp01(milk[k] + milkRate * intensity * falloff * dt);
             Vector2 radial = offset / Mathf.Max(r, 0.0001f);
-            Vector2 impulse = (radial * outwardPush + motionUVPerSecond * directionalPush) * intensity * falloff * dt;
+            Vector2 impulse = (radial * outwardPush * pushScale + motionUVPerSecond * directionalPush) * intensity * falloff * dt;
             vx[k] += impulse.x;
             vy[k] += impulse.y;
         }
@@ -222,7 +223,7 @@ public class LatteFluidSimulator : MonoBehaviour
         for (int x = 0; x < n; x++)
         {
             int k = At(x,y);
-            float amount = Inside(x,y) ? Mathf.SmoothStep(0f, 1f, milk[k]) : 0f;
+            float amount = Inside(x,y) ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(foamEdgeThreshold, 0.65f, milk[k])) : 0f;
             Color c = foamOnly ? fg : Color.Lerp(bg, fg, amount);
             c.a = Inside(x,y) ? (foamOnly ? amount : 1f) : 0f;
             pixels[k] = c;
