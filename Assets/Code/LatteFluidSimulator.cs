@@ -24,6 +24,7 @@ public class LatteFluidSimulator : MonoBehaviour
     [Header("Display")]
     [SerializeField] private Renderer targetRenderer;
     [SerializeField] private string textureProperty = "_BaseMap";
+    [SerializeField] private bool foamOnly = false;
     [SerializeField] private Color coffeeColor = new Color(0.18f, 0.075f, 0.035f, 1f);
     [SerializeField] private Color foamColor = new Color(0.99f, 0.92f, 0.77f, 1f);
 
@@ -222,8 +223,8 @@ public class LatteFluidSimulator : MonoBehaviour
         {
             int k = At(x,y);
             float amount = Inside(x,y) ? Mathf.SmoothStep(0f, 1f, milk[k]) : 0f;
-            Color c = Color.Lerp(bg, fg, amount);
-            c.a = Inside(x,y) ? 1f : 0f;
+            Color c = foamOnly ? fg : Color.Lerp(bg, fg, amount);
+            c.a = Inside(x,y) ? (foamOnly ? amount : 1f) : 0f;
             pixels[k] = c;
         }
         result.SetPixels32(pixels);
