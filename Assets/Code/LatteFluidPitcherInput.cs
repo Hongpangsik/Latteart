@@ -9,6 +9,9 @@ public class LatteFluidPitcherInput : MonoBehaviour
     [SerializeField] private Transform pourPoint;
     [SerializeField] private float fullVisibilityHeight = 0.5f;
     [SerializeField] private float noVisibilityHeight = 0.8f;
+    [SerializeField] private float nearFoamHeight = 0.12f;
+    [SerializeField] private float thinStreamHeight = 0.5f;
+    [SerializeField] private float thinRadiusScale = 0.16f;
     private LatteFluidSimulator fluid;
     private Vector2 previous;
     private bool tracking;
@@ -38,7 +41,10 @@ public class LatteFluidPitcherInput : MonoBehaviour
         float tilt = Vector3.Angle(pour.transform.up, Vector3.up);
         float strength = Mathf.Lerp(0.35f, 1f, Mathf.InverseLerp(45f, 90f, tilt)) * visibility;
         Vector2 motion = tracking ? Vector2.ClampMagnitude((uv - previous) / Mathf.Max(Time.deltaTime, 0.001f), 3f) : Vector2.zero;
-        if (strength > 0.01f) fluid.Inject(uv, motion, strength);
+        float lift = Mathf.InverseLerp(nearFoamHeight, thinStreamHeight, height);
+        float radiusScale = Mathf.Lerp(1f, thinRadiusScale, lift);
+        float surfaceStrength = strength * Mathf.Lerp(1f, 0.65f, lift);
+        if (surfaceStrength > 0.01f) fluid.Inject(uv, motion, surfaceStrength, radiusScale, Mathf.Lerp(1f, 0.35f, lift));
         previous = uv;
         tracking = strength > 0.01f;
     }
