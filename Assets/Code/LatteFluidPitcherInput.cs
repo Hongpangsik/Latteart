@@ -1,0 +1,45 @@
+using UnityEngine;
+using System.IO;
+
+[RequireComponent(typeof(LatteFluidSimulator))]
+public class LatteFluidPitcherInput : MonoBehaviour
+{
+    [SerializeField] private MilkPourController pour;
+    [SerializeField] private LatteSurfaceMesh surface;
+    [SerializeField] private Transform pourPoint;
+    [SerializeField] private float fullVisibilityHeight = 0.5f;
+    [SerializeField] private float noVisibilityHeight = 0.8f;
+    private LatteFluidSimulator fluid;
+    private Vector2 previous;
+    private bool tracking;
+
+    private void Awake() { fluid = GetComponent<LatteFluidSimulator>(); }
+
+    private void LateUpdate()
+    {
+        if (Input.GetKeyDown(KeyCode.C)) { fluid.ResetFluid(); tracking = false; return; }
+        if (Input.GetKeyDown(KeyCode.P))
+        {
+            if (fluid.OutputTexture != null)
+            {
+                string folder = Path.Combine(Application.persistentDataPath, "LatteArt_Fluid");
+                Directory.CreateDirectory(folder);
+                string path = Path.Combine(folder, "Fluid_" + System.DateTime.Now.ToString("yyyyMMdd_HHmmss_fff") + ".png");
+                File.WriteAllBytes(path, fluid.OutputTexture.EncodeToPNG());
+                Debug.Log("[Fluid] PNG saved: " + path);
+            }
+        }
+        if (pour == null || surface == null || pourPoint == null || !pour.IsHittingSurface)
+        { tracking = false; return; }
+        Vector3 hit = pour.CurrentSurfacePoint;
+        Vector2 uv = surface.WorldToSurfaceUV(hit);
+        float height = Mathf.Max(0f, pourPoint.position.y - hit.y);
+        float visibility = 1f - Mathf.InverseLerp(fullVisibilityHeight, noVisibilityHeight, height);
+        float tilt = Vector3.Angle(pour.transform.up, Vector3.up);
+        float strength = Mathf.Lerp(0.35f, 1f, Mathf.InverseLerp(45f, 90f, tilt)) * visibility;
+        Vector2 motion = tracking ? Vector2.ClampMagnitude((uv - previous) / Mathf.Max(Time.deltaTime, 0.001f), 3f) : Vector2.zero;
+        if (strength > 0.01f) fluid.Inject(uv, motion, strength);
+        previous = uv;
+        tracking = strength > 0.01f;
+    }
+}
