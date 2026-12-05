@@ -2392,10 +2392,11 @@ MonoBehaviour:
   pressureIterations: 5
   velocityDamping: 1
   concentrationDamping: 0.004
-  diffusion: 0.012
-  injectionRadius: 0.055
+  diffusion: 0.005
+  injectionRadius: 0.095
+  foamEdgeThreshold: 0.12
   milkRate: 7
-  outwardPush: 5
+  outwardPush: 8
   directionalPush: 3
   targetRenderer: {fileID: 925751034}
   textureProperty: _LatteArtTexture
@@ -2419,6 +2420,9 @@ MonoBehaviour:
   pourPoint: {fileID: 860191625}
   fullVisibilityHeight: 0.5
   noVisibilityHeight: 0.8
+  nearFoamHeight: 0.12
+  thinStreamHeight: 0.5
+  thinRadiusScale: 0.16
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
