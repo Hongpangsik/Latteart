@@ -137,12 +137,15 @@ public class LatteArtPainter : MonoBehaviour
         Vector3 hit=milkPourController.CurrentSurfacePoint;
         Vector2 uv=latteSurfaceMesh.WorldToSurfaceUV(hit);
         float height=pourPoint!=null?Mathf.Max(0,pourPoint.position.y-hit.y):0;
-        if(height>=rosettaFinishHeight) {
+        if (Time.frameCount % 60 == 0)
+            Debug.Log($"[Rosetta] hit=true UV={uv} height={height:F3} visibility={CalculatePaintVisibility(hit):F2} turns={rosettaTurns.Count}");
+        if(height>=rosettaFinishHeight && rosettaTurns.Count>=4) {
             if(rosettaTurns.Count>=4 && Vector2.Distance(uv,rosettaPrevious)>=0.045f) {
                 RenderRosetta(uv,true); rosettaFinished=true;
             }
             return;
         }
+        if(CalculatePaintVisibility(hit)<minPaintVisibility) return;
         if(!rosettaStarted) { rosettaStarted=true; rosettaStart=rosettaPrevious=rosettaExtreme=uv; }
         float dx=uv.x-rosettaExtreme.x;
         if(rosettaSign==0 && Mathf.Abs(dx)>=rosettaWiggleThreshold) { rosettaSign=dx>0?1:-1; rosettaExtreme=uv; }
