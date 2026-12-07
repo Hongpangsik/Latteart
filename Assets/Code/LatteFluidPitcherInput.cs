@@ -15,12 +15,13 @@ public class LatteFluidPitcherInput : MonoBehaviour
     private LatteFluidSimulator fluid;
     private Vector2 previous;
     private bool tracking;
+    private bool pullActive;
 
     private void Awake() { fluid = GetComponent<LatteFluidSimulator>(); }
 
     private void LateUpdate()
     {
-        if (Input.GetKeyDown(KeyCode.C)) { fluid.ResetFluid(); tracking = false; return; }
+        if (Input.GetKeyDown(KeyCode.C)) { fluid.ResetFluid(); tracking = false; pullActive = false; return; }
         if (Input.GetKeyDown(KeyCode.P))
         {
             if (fluid.OutputTexture != null)
@@ -45,8 +46,12 @@ public class LatteFluidPitcherInput : MonoBehaviour
         float radiusScale = Mathf.Lerp(1f, thinRadiusScale, lift);
         float surfaceStrength = strength * Mathf.Lerp(1f, 0.65f, lift);
         float pull = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.55f, 0.9f, lift));
-        if (tracking && pull > 0.01f && surfaceStrength > 0.01f)
+        bool wantsPull = pullActive ? pull > 0.05f : pull > 0.2f;
+        wantsPull &= surfaceStrength > 0.01f;
+        if (wantsPull && !pullActive) fluid.BeginPullStroke();
+        if (tracking && pullActive && wantsPull)
             fluid.PullThrough(previous, uv, strength * pull);
+        pullActive = wantsPull;
         if (surfaceStrength > 0.01f)
             fluid.Inject(uv, motion, surfaceStrength * Mathf.Lerp(1f, 0.3f, pull), radiusScale, Mathf.Lerp(1f, 0.35f, lift));
         previous = uv;
