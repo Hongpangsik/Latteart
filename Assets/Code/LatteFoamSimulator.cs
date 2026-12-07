@@ -29,6 +29,10 @@ public class LatteFoamSimulator : MonoBehaviour
     [SerializeField] private Color coffeeColor = new Color(0.18f, 0.075f, 0.035f, 1f);
     [SerializeField] private Color foamColor = new Color(0.99f, 0.92f, 0.77f, 1f);
 
+    [Header("Surface foam")]
+    [SerializeField, Range(0f, 0.2f)] private float foamDiffusion = 0.002f;
+    [SerializeField, Range(0f, 1f)] private float foamDamping = 0.004f;
+    private float[] foam, foamNext;
     private float[] milk, milkNext, vx, vy, vxNext, vyNext, pressure, pressureNext, divergence;
     private Texture2D result;
     private Color32[] pixels;
@@ -46,13 +50,14 @@ public class LatteFoamSimulator : MonoBehaviour
         n = Mathf.Clamp(resolution, 32, 256);
         int count = n * n;
         milk = new float[count]; milkNext = new float[count];
+        foam = new float[count]; foamNext = new float[count];
         vx = new float[count]; vy = new float[count];
         vxNext = new float[count]; vyNext = new float[count];
         pressure = new float[count]; pressureNext = new float[count];
         divergence = new float[count];
         pixels = new Color32[count];
         result = new Texture2D(n, n, TextureFormat.RGBA32, false, true);
-        result.name = "Latte Fluid (CPU Prototype)";
+        result.name = "Latte Foam (Separate Surface Field)";
         result.wrapMode = TextureWrapMode.Clamp;
         result.filterMode = FilterMode.Bilinear;
         properties = new MaterialPropertyBlock();
@@ -85,7 +90,7 @@ public class LatteFoamSimulator : MonoBehaviour
                           Mathf.Lerp(field[At(x0, y1)], field[At(x1, y1)], tx), ty);
     }
 
-    public void Inject(Vector2 uv, Vector2 motionUVPerSecond, float intensity = 1f, float radiusScale = 1f, float pushScale = 1f)
+    public void Inject(Vector2 uv, Vector2 motionUVPerSecond, float intensity = 1f, float radiusScale = 1f, float pushScale = 1f, float surfaceFraction = 1f)
     {
         if (milk == null) return;
         if ((uv - Vector2.one * 0.5f).sqrMagnitude >= 0.25f) return;
@@ -105,7 +110,9 @@ public class LatteFoamSimulator : MonoBehaviour
             if (dist2 > r * r) continue;
             float falloff = Mathf.Exp(-2.5f * dist2 / (r * r)) * (1f - Mathf.SmoothStep(0f, 1f, dist2 / (r * r)));
             int k = At(x, y);
-            milk[k] = Mathf.Clamp01(milk[k] + milkRate * intensity * falloff * dt);
+            float deposited = milkRate * intensity * falloff * dt;
+            milk[k] = Mathf.Clamp01(milk[k] + deposited);
+            foam[k] = Mathf.Clamp01(foam[k] + deposited * Mathf.Clamp01(surfaceFraction));
             Vector2 radial = offset / Mathf.Max(r, 0.0001f);
             Vector2 impulse = (radial * outwardPush * pushScale + motionUVPerSecond * directionalPush) * intensity * falloff * dt;
             vx[k] += impulse.x;
@@ -133,7 +140,7 @@ public class LatteFoamSimulator : MonoBehaviour
     // Local surface displacement by a moving thin stream, not a heart stamp.
     public void PullThrough(Vector2 from, Vector2 to, float strength)
     {
-        if (milk == null) return;
+        if (foam == null) return;
         if (pullBudget == null) BeginPullStroke();
         Vector2 delta = to - from;
         float length = delta.magnitude;
@@ -150,11 +157,11 @@ public class LatteFoamSimulator : MonoBehaviour
         for (int j=0; j<=samples; j++)
         {
             Vector2 q = Vector2.Lerp(from,to,(float)j/samples);
-            contact = Mathf.Max(contact, Sample(milk,q.x*n-0.5f,q.y*n-0.5f));
+            contact = Mathf.Max(contact, Sample(foam,q.x*n-0.5f,q.y*n-0.5f));
         }
         strength *= Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(0.08f,0.35f,contact));
         if (strength < 0.001f) return;
-        System.Array.Copy(milk, milkNext, milk.Length);
+        System.Array.Copy(foam, foamNext, foam.Length);
         for (int y=ymin; y<=ymax; y++)
         for (int x=xmin; x<=xmax; x++)
         {
@@ -176,12 +183,12 @@ public class LatteFoamSimulator : MonoBehaviour
             float side = Vector2.Dot(p-nearest,lateral);
             float inward = Mathf.Clamp(side/r,-1f,1f)*shift*0.25f;
             Vector2 source = p-direction*shift+lateral*inward;
-            float moved = Sample(milk,source.x*n-0.5f,source.y*n-0.5f);
+            float moved = Sample(foam,source.x*n-0.5f,source.y*n-0.5f);
             // A narrow mixing core reduces surface foam without erasing the whole stroke.
             float core = Mathf.Exp(-distance*distance/(r*r*0.045f));
-            milkNext[At(x,y)] = Mathf.Clamp01(moved*Mathf.Exp(-mixingStrength*shift*core));
+            foamNext[At(x,y)] = Mathf.Clamp01(moved*Mathf.Exp(-mixingStrength*shift*core));
         }
-        Swap(ref milk,ref milkNext);
+        Swap(ref foam,ref foamNext);
         dirty = true;
     }
 
@@ -268,7 +275,7 @@ public class LatteFoamSimulator : MonoBehaviour
         for (int x = 1; x < n-1; x++)
         {
             int k = At(x,y);
-            if (!Inside(x,y)) { milkNext[k] = 0; continue; }
+            if (!Inside(x,y)) { milkNext[k] = 0; foamNext[k] = 0; continue; }
             float px = x - vx[k] * dt * n;
             float py = y - vy[k] * dt * n;
             float moved = Sample(milk, px, py);
@@ -279,8 +286,17 @@ public class LatteFoamSimulator : MonoBehaviour
             if (Inside(x,y+1)) {neighbors+=milk[At(x,y+1)];count++;}
             float mix = count > 0 ? neighbors / count : moved;
             milkNext[k] = Mathf.Clamp01(Mathf.Lerp(moved, mix, diffusion) * Mathf.Exp(-concentrationDamping * dt));
+            float movedFoam = Sample(foam, px, py);
+            float foamNeighbors = 0f;
+            if (Inside(x-1,y)) foamNeighbors += foam[At(x-1,y)];
+            if (Inside(x+1,y)) foamNeighbors += foam[At(x+1,y)];
+            if (Inside(x,y-1)) foamNeighbors += foam[At(x,y-1)];
+            if (Inside(x,y+1)) foamNeighbors += foam[At(x,y+1)];
+            float foamMix = count > 0 ? foamNeighbors / count : movedFoam;
+            foamNext[k] = Mathf.Clamp01(Mathf.Lerp(movedFoam, foamMix, foamDiffusion) * Mathf.Exp(-foamDamping * dt));
         }
         Swap(ref milk, ref milkNext);
+        Swap(ref foam, ref foamNext);
         dirty = true;
     }
 
@@ -294,7 +310,7 @@ public class LatteFoamSimulator : MonoBehaviour
         for (int x = 0; x < n; x++)
         {
             int k = At(x,y);
-            float amount = Inside(x,y) ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(foamEdgeThreshold, 0.65f, milk[k])) : 0f;
+            float amount = Inside(x,y) ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(foamEdgeThreshold, 0.65f, foam[k])) : 0f;
             Color c = foamOnly ? fg : Color.Lerp(bg, fg, amount);
             c.a = Inside(x,y) ? (foamOnly ? amount : 1f) : 0f;
             pixels[k] = c;
@@ -309,6 +325,8 @@ public class LatteFoamSimulator : MonoBehaviour
         if (milk == null) return;
         System.Array.Clear(milk,0,milk.Length);
         System.Array.Clear(milkNext,0,milkNext.Length);
+        System.Array.Clear(foam,0,foam.Length);
+        System.Array.Clear(foamNext,0,foamNext.Length);
         System.Array.Clear(vx,0,vx.Length);
         System.Array.Clear(vy,0,vy.Length);
         System.Array.Clear(vxNext,0,vxNext.Length);
