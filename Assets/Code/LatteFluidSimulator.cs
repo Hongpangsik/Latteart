@@ -119,10 +119,22 @@ public class LatteFluidSimulator : MonoBehaviour
     [SerializeField] private float pullStrength = 4.5f;
     [SerializeField] private float mixingStrength = 0.15f;
 
+    private float[] pullBudget;
+    [SerializeField] private float maxPullDisplacement = 0.045f;
+
+    public void BeginPullStroke()
+    {
+        if (milk == null) return;
+        if (pullBudget == null || pullBudget.Length != milk.Length)
+            pullBudget = new float[milk.Length];
+        System.Array.Clear(pullBudget, 0, pullBudget.Length);
+    }
+
     // Local surface displacement by a moving thin stream, not a heart stamp.
     public void PullThrough(Vector2 from, Vector2 to, float strength)
     {
         if (milk == null) return;
+        if (pullBudget == null) BeginPullStroke();
         Vector2 delta = to - from;
         float length = delta.magnitude;
         if (length < 0.0001f || length > 0.15f) return;
@@ -132,6 +144,16 @@ public class LatteFluidSimulator : MonoBehaviour
         int xmax = Mathf.Min(n-2, Mathf.CeilToInt((Mathf.Max(from.x,to.x)+r)*n));
         int ymin = Mathf.Max(1, Mathf.FloorToInt((Mathf.Min(from.y,to.y)-r)*n));
         int ymax = Mathf.Min(n-2, Mathf.CeilToInt((Mathf.Max(from.y,to.y)+r)*n));
+        // Only deform when the actual stream path encounters existing foam.
+        float contact = 0f;
+        int samples = Mathf.Max(1, Mathf.CeilToInt(length*n*2f));
+        for (int j=0; j<=samples; j++)
+        {
+            Vector2 q = Vector2.Lerp(from,to,(float)j/samples);
+            contact = Mathf.Max(contact, Sample(milk,q.x*n-0.5f,q.y*n-0.5f));
+        }
+        strength *= Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(0.12f,0.55f,contact));
+        if (strength < 0.001f) return;
         System.Array.Copy(milk, milkNext, milk.Length);
         for (int y=ymin; y<=ymax; y++)
         for (int x=xmin; x<=xmax; x++)
@@ -143,7 +165,11 @@ public class LatteFluidSimulator : MonoBehaviour
             if (distance >= r) continue;
             float weight = 1f-Mathf.SmoothStep(0f,1f,distance/r);
             weight = Mathf.Sqrt(weight);
-            float shift = Mathf.Min(r*0.25f,length*pullStrength*strength*weight);
+            int k = At(x,y);
+            float remaining = Mathf.Max(0f,maxPullDisplacement-pullBudget[k]);
+            float shift = Mathf.Min(remaining, Mathf.Min(r*0.15f,length*pullStrength*strength*weight*0.65f));
+            if (shift <= 0f) continue;
+            pullBudget[k] += shift;
             // The center travels faster than the shoulders, producing a tapered wake.
             Vector2 lateral = new Vector2(-direction.y, direction.x);
             float side = Vector2.Dot(p-nearest,lateral);
@@ -152,7 +178,7 @@ public class LatteFluidSimulator : MonoBehaviour
             float moved = Sample(milk,source.x*n-0.5f,source.y*n-0.5f);
             // A narrow mixing core reduces surface foam without erasing the whole stroke.
             float core = Mathf.Exp(-distance*distance/(r*r*0.045f));
-            milkNext[At(x,y)] = Mathf.Clamp01(moved*Mathf.Exp(-mixingStrength*length*strength*core));
+            milkNext[At(x,y)] = Mathf.Clamp01(moved*Mathf.Exp(-mixingStrength*shift*core));
         }
         Swap(ref milk,ref milkNext);
         dirty = true;
