@@ -765,6 +765,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f75b5ab71fb9f4344a91efa5f199044a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LiquidFillController
+  surfaceRenderOffset: 0.001
   coffeeRenderer: {fileID: 1438288912}
   latteSurface: {fileID: 925751032}
   latteSurfaceRenderer: {fileID: 925751034}
