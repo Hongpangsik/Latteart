@@ -40,7 +40,6 @@ public static class LatteImageEvaluator
         public float totalScore;
         public string[] labels;
         public float[] scores;
-        public string feedback;
     }
     public static Result Evaluate(Texture reference, Texture drawing, bool rosetta)
     {
@@ -91,9 +90,7 @@ public static class LatteImageEvaluator
             result.labels=new[]{"형태 유사도","경계 일치도","좌우 대칭도","중심영역 일치도"};
             result.scores=new[]{shape,detail,symmetry,stem};
             float[] weights=new[]{.4f,.25f,.2f,.15f};
-            int weakest=0;
-            for(int i=0;i<4;i++){result.totalScore+=result.scores[i]*weights[i];if(result.scores[i]<result.scores[weakest])weakest=i;}
-            result.feedback=ua==0?"거품을 먼저 만들어 주세요.":result.totalScore>=90?"목표 패턴과 잘 일치합니다.":result.labels[weakest]+" 항목을 개선해 보세요.";
+            for(int i=0;i<4;i++){result.totalScore+=result.scores[i]*weights[i];}
             return result;
         } finally { if(a!=null) Object.Destroy(a); if(b!=null) Object.Destroy(b); }
     }
