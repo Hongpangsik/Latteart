@@ -19,10 +19,35 @@ public class LatteStageController : MonoBehaviour
     [SerializeField] private GameObject playPanel;
     [SerializeField] private Behaviour[] pauseOnSubmit;
     [SerializeField] private string titleScene = "MainTitle";
+    [Header("Pitcher Input Mode")]
+    [SerializeField] private MousePitcherController mouseInput;
+    [SerializeField] private LatteHandPitcherBridge handInput;
+    [SerializeField] private MilkPourController milkInput;
+    [SerializeField] private bool startWithHandTracking;
+    private bool handMode;
+    public void UseMouse() => SetInputMode(false);
+    public void UseHandTracking() => SetInputMode(true);
+    public void SetHandTracking(bool enabled) => SetInputMode(enabled);
+    private void SetInputMode(bool hand)
+    {
+        if (busy) return;
+        if (mouseInput == null || handInput == null || milkInput == null) {
+            Debug.LogWarning("Assign mouse, hand and milk input references before switching.");
+            return;
+        }
+        mouseInput.enabled = false;
+        handInput.enabled = false;
+        milkInput.SetRequirePinchToPour(hand);
+        handMode = hand;
+        if (hand) handInput.enabled = true;
+        else mouseInput.enabled = true;
+    }
     private Texture2D submitted;
     private bool busy;
     private void Start()
     {
+        if(mouseInput != null && handInput != null && milkInput != null)
+            SetInputMode(startWithHandTracking);
         if(resultUI != null) resultUI.Hide();
         if(targetPreview != null) { targetPreview.texture = referenceImage; targetPreview.gameObject.SetActive(stage != Stage.Practice && referenceImage != null); }
     }
@@ -48,6 +73,8 @@ public class LatteStageController : MonoBehaviour
                 if(Mathf.Max(h,r)>=recognitionThreshold) pattern=h>=r?"하트 패턴":"로제타 패턴";
             }
             submitted = snapshot; snapshot = null;
+            if(mouseInput != null) mouseInput.enabled = false;
+            if(handInput != null) handInput.enabled = false;
             if(pauseOnSubmit != null) foreach(var behaviour in pauseOnSubmit) if(behaviour != null && behaviour != this) behaviour.enabled = false;
             if(playPanel != null) playPanel.SetActive(false);
             resultUI.Show(stage == Stage.Practice ? null : referenceImage,submitted,score,path,pattern);
