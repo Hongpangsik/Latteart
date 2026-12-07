@@ -145,7 +145,9 @@ public class LatteArtPainter : MonoBehaviour
             }
             return;
         }
-        if(CalculatePaintVisibility(hit)<minPaintVisibility) return;
+        float visibility=CalculatePaintVisibility(hit);
+        if(Time.frameCount%60==0) Debug.Log($"[Rosetta] UV={uv} height={height:F3} visibility={visibility:F2} turns={rosettaTurns.Count}");
+        if(visibility<minPaintVisibility) return;
         if(!rosettaStarted) {
             rosettaStarted=true; rosettaStart=rosettaPrevious=rosettaExtreme=uv;
             rosettaDirection=1f;
@@ -180,7 +182,7 @@ public class LatteArtPainter : MonoBehaviour
         for(int y=0;y<n;y++) for(int x=0;x<n;x++) {
             float u=(x+0.5f)/n*2f-1f, v=(y+0.5f)/n;
             float d=u*u/0.42f+Mathf.Pow((v-0.12f)/0.11f,2);
-            float coverage=1f-Mathf.SmoothStep(0.90f,1.04f,d);
+            float coverage=1f-Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(0.90f,1.04f,d));
             for(int i=0;i<pairs;i++) {
                 float t=i/7f;
                 float cy=0.24f+i*0.085f;
@@ -188,13 +190,15 @@ public class LatteArtPainter : MonoBehaviour
                 float ax=Mathf.Abs(u)/w;
                 float ly=(v-cy-0.045f*ax)/0.036f;
                 float q=Mathf.Pow((ax-0.44f)/0.56f,2)+ly*ly;
-                coverage=Mathf.Max(coverage,1f-Mathf.SmoothStep(0.88f,1.08f,q));
+                coverage=Mathf.Max(coverage,1f-Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(0.88f,1.08f,q)));
             }
             if(finish && v>=0.06f && v<=0.28f+(pairs-1)*0.085f)
-                coverage=Mathf.Max(coverage,1f-Mathf.SmoothStep(0.025f,0.045f,Mathf.Abs(u)));
+                coverage=Mathf.Max(coverage,1f-Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(0.025f,0.045f,Mathf.Abs(u))));
             Color col=brushColor; col.a*=coverage; pixels[y*n+x]=col;
         }
+        tex.filterMode=FilterMode.Bilinear; tex.wrapMode=TextureWrapMode.Clamp;
         tex.SetPixels(pixels); tex.Apply();
+        Debug.Log($"[Rosetta] Render pairs={pairs} width={width:F3} length={length:F3}");
         ClearLayerTexture(heartCandidateTexture);
         var previous=RenderTexture.active;
         RenderTexture.active=heartCandidateTexture;
