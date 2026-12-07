@@ -7,7 +7,7 @@ public class LiquidFillController : MonoBehaviour
     [SerializeField] private Transform latteSurface;
     [SerializeField] private Renderer latteSurfaceRenderer;
 
-    // ÄÅÀÇ À§Ä¡¿Í ±â¿ï±â ±âÁØ
+    // ì»µì˜ ìœ„ì¹˜ì™€ ê¸°ìš¸ê¸° ê¸°ì¤€
     [SerializeField] private Transform cupTransform;
 
     [Header("Fill Settings")]
@@ -16,6 +16,8 @@ public class LiquidFillController : MonoBehaviour
 
     [SerializeField] private float bottomY = 0f;
     [SerializeField] private float topY = 0.8f;
+
+    [SerializeField, Min(0f)] private float surfaceRenderOffset = 0f;
 
     private Material liquidMaterial;
 
@@ -50,7 +52,7 @@ public class LiquidFillController : MonoBehaviour
 
         milkAmount += amount;
 
-        // ÄÅ ¿ë·® ÀÌ»óÀ¸·Î ³ÑÄ¡Áö ¾Êµµ·Ï Á¦ÇÑ
+        // ì»µ ìš©ëŸ‰ ì´ìƒìœ¼ë¡œ ë„˜ì¹˜ì§€ ì•Šë„ë¡ ì œí•œ
         float maxMilkAmount = Mathf.Max(0f, cupCapacity - espressoAmount);
         milkAmount = Mathf.Clamp(milkAmount, 0f, maxMilkAmount);
     }
@@ -60,29 +62,29 @@ public class LiquidFillController : MonoBehaviour
         if (liquidMaterial == null)
             return;
 
-        // ÇöÀç ÀüÃ¼ ¾×Ã¼·®
+        // í˜„ì¬ ì „ì²´ ì•¡ì²´ëŸ‰
         float totalAmount = espressoAmount + milkAmount;
 
-        // ÄÅ ¿ë·®À» ±âÁØÀ¸·Î ÇöÀç Ã¤¿öÁø ºñÀ² °è»ê
+        // ì»µ ìš©ëŸ‰ì„ ê¸°ì¤€ìœ¼ë¡œ í˜„ì¬ ì±„ì›Œì§„ ë¹„ìœ¨ ê³„ì‚°
         fillAmount = Mathf.Clamp01(totalAmount / cupCapacity);
 
-        // ÀüÃ¼ ¾×Ã¼ Áß ¿ìÀ¯°¡ Â÷ÁöÇÏ´Â ºñÀ²
+        // ì „ì²´ ì•¡ì²´ ì¤‘ ìš°ìœ ê°€ ì°¨ì§€í•˜ëŠ” ë¹„ìœ¨
         milkRatio = totalAmount > 0f
             ? Mathf.Clamp01(milkAmount / totalAmount)
             : 0f;
 
         float localHeight = Mathf.Lerp(bottomY, topY, fillAmount);
 
-        // CoffeeBaseÀÇ ·ÎÄÃ ³ôÀÌ¸¦ ¿ùµå ³ôÀÌ·Î º¯È¯
+        // CoffeeBaseì˜ ë¡œì»¬ ë†’ì´ë¥¼ ì›”ë“œ ë†’ì´ë¡œ ë³€í™˜
         Vector3 localPoint = new Vector3(0f, localHeight, 0f);
         Vector3 worldPoint = coffeeRenderer.transform.TransformPoint(localPoint);
 
         float worldFillHeight = worldPoint.y;
         
-        // ShaderÀÇ Fill Height º¯°æ
+        // Shaderì˜ Fill Height ë³€ê²½
         liquidMaterial.SetFloat("_FillHeight", worldFillHeight);
 
-        // ¿ìÀ¯ ºñÀ²¿¡ µû¶ó ¿¡½ºÇÁ·¹¼Ò ¡æ ¶ó¶¼ »öÀ¸·Î º¯È­
+        // ìš°ìœ  ë¹„ìœ¨ì— ë”°ë¼ ì—ìŠ¤í”„ë ˆì†Œ â†’ ë¼ë–¼ ìƒ‰ìœ¼ë¡œ ë³€í™”
         Color currentColor = Color.Lerp(
             espressoColor,
             latteColor,
@@ -105,15 +107,15 @@ public class LiquidFillController : MonoBehaviour
             surfaceMaterial.SetFloat("_TopRadius", 0.65f);
         }
 
-        // LatteSurface À§Ä¡ ÀÌµ¿
+        // LatteSurface ìœ„ì¹˜ ì´ë™
         if (latteSurface != null)
         {
-            // ÇöÀç ¾×Ã¼ ³ôÀÌ·Î ÀÌµ¿
+            // í˜„ì¬ ì•¡ì²´ ë†’ì´ë¡œ ì´ë™
             Vector3 surfacePosition = latteSurface.position;
-            surfacePosition.y = worldFillHeight;
+            surfacePosition.y = worldFillHeight + surfaceRenderOffset;
             latteSurface.position = surfacePosition;
 
-            // ¼ö¸éÀº Ç×»ó ¿ùµå ±âÁØ ¼öÆò
+            // ìˆ˜ë©´ì€ í•­ìƒ ì›”ë“œ ê¸°ì¤€ ìˆ˜í‰
             latteSurface.rotation = Quaternion.identity;
            
         }
