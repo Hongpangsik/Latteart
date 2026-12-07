@@ -120,6 +120,73 @@ public class LatteArtPainter : MonoBehaviour
     [SerializeField] private float referenceFinishSpeedUV = 0.4f;
     [SerializeField] private float lateralSensitivity = 2f;
     private bool heartRendered = false;
+    public enum PatternMode { Heart, Rosetta }
+    [SerializeField] private PatternMode patternMode;
+    public void SetPatternMode(PatternMode mode) { patternMode=mode; ClearDrawing(); }
+    private readonly System.Collections.Generic.List<Vector2> rosettaTurns = new System.Collections.Generic.List<Vector2>();
+    private Vector2 rosettaStart, rosettaPrevious, rosettaExtreme;
+    private bool rosettaStarted, rosettaFinished;
+    private int rosettaSign;
+    private float rosettaTravel;
+    [SerializeField] private float rosettaWiggleThreshold=0.025f;
+    [SerializeField] private float rosettaFinishHeight=0.12f;
+    private void UpdateRosetta()
+    {
+        if (!milkPourController.IsHittingSurface) { rosettaSign=0; return; }
+        if(rosettaFinished) return;
+        Vector3 hit=milkPourController.CurrentSurfacePoint;
+        Vector2 uv=latteSurfaceMesh.WorldToSurfaceUV(hit);
+        float height=pourPoint!=null?Mathf.Max(0,pourPoint.position.y-hit.y):0;
+        if(height>=rosettaFinishHeight) {
+            if(rosettaTurns.Count>=4 && Vector2.Distance(uv,rosettaPrevious)>=0.045f) {
+                RenderRosetta(uv,true); rosettaFinished=true;
+            }
+            return;
+        }
+        if(!rosettaStarted) { rosettaStarted=true; rosettaStart=rosettaPrevious=rosettaExtreme=uv; }
+        float dx=uv.x-rosettaExtreme.x;
+        if(rosettaSign==0 && Mathf.Abs(dx)>=rosettaWiggleThreshold) { rosettaSign=dx>0?1:-1; rosettaExtreme=uv; }
+        else if(rosettaSign!=0) {
+            if(dx*rosettaSign>0) rosettaExtreme=uv;
+            else if(dx*rosettaSign<=-rosettaWiggleThreshold) {
+                if(rosettaTurns.Count<24) rosettaTurns.Add(rosettaExtreme);
+                rosettaSign=-rosettaSign; rosettaExtreme=uv;
+                Debug.Log("Rosetta turns: "+rosettaTurns.Count);
+            }
+        }
+        rosettaTravel=Mathf.Max(rosettaTravel,Mathf.Abs(uv.y-rosettaStart.y));
+        rosettaPrevious=uv;
+        RenderRosetta(uv,false);
+    }
+    private void RenderRosetta(Vector2 uv,bool finish)
+    {
+        ClearLayerTexture(heartCandidateTexture);
+        float old=brushSize;
+        float direction=rosettaPrevious.y>=rosettaStart.y?1f:-1f;
+        float length=Mathf.Clamp(rosettaTravel,0.08f,0.48f);
+        int count=rosettaTurns.Count;
+        float center=rosettaStart.x;
+        brushSize=0.075f;
+        PaintToTexture(heartCandidateTexture,rosettaStart);
+        for(int i=0;i<count;i++) {
+            float t=(i+1f)/Mathf.Max(1,count);
+            float y=rosettaStart.y+direction*length*t;
+            float width=Mathf.Clamp(Mathf.Abs(rosettaTurns[i].x-center),0.025f,0.20f)*(1f-0.55f*t);
+            float side=rosettaTurns[i].x>=center?1f:-1f;
+            brushSize=Mathf.Lerp(0.045f,0.018f,t);
+            for(int j=0;j<=24;j++) {
+                float s=j/24f;
+                PaintToTexture(heartCandidateTexture,new Vector2(center+side*width*Mathf.Sin(s*Mathf.PI),y-direction*0.045f*s));
+            }
+        }
+        if(finish) {
+            brushSize=0.012f;
+            for(int j=0;j<=80;j++) PaintToTexture(heartCandidateTexture,Vector2.Lerp(new Vector2(center,rosettaStart.y),new Vector2(center,rosettaStart.y+direction*length),j/80f));
+        }
+        brushSize=old;
+        CompositeDrawingLayers();
+    }
+
 
 
     private void Awake()
@@ -158,6 +225,8 @@ public class LatteArtPainter : MonoBehaviour
 
         if (milkPourController == null || latteSurfaceMesh == null)
             return;
+
+        if (patternMode == PatternMode.Rosetta) { UpdateRosetta(); return; }
 
         if (!milkPourController.IsHittingSurface)
         {
@@ -489,6 +558,7 @@ public class LatteArtPainter : MonoBehaviour
         ClearLayerTexture(baseDrawingTexture);
         ClearLayerTexture(heartCandidateTexture);
         heartRendered = false;
+        rosettaTurns.Clear(); rosettaStarted=rosettaFinished=false; rosettaSign=0; rosettaTravel=0;
     }
 
     private void OnDestroy()
