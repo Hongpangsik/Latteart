@@ -115,9 +115,9 @@ public class LatteFluidSimulator : MonoBehaviour
     }
 
     [Header("Pull-through deformation")]
-    [SerializeField] private float pullRadius = 0.18f;
-    [SerializeField] private float pullStrength = 7f;
-    [SerializeField] private float mixingStrength = 0.45f;
+    [SerializeField] private float pullRadius = 0.19f;
+    [SerializeField] private float pullStrength = 4.5f;
+    [SerializeField] private float mixingStrength = 0.15f;
 
     // Local surface displacement by a moving thin stream, not a heart stamp.
     public void PullThrough(Vector2 from, Vector2 to, float strength)
@@ -142,11 +142,12 @@ public class LatteFluidSimulator : MonoBehaviour
             float distance = Vector2.Distance(p,nearest);
             if (distance >= r) continue;
             float weight = 1f-Mathf.SmoothStep(0f,1f,distance/r);
-            float shift = Mathf.Min(r*0.45f,length*pullStrength*strength*weight);
+            weight = Mathf.Sqrt(weight);
+            float shift = Mathf.Min(r*0.25f,length*pullStrength*strength*weight);
             // The center travels faster than the shoulders, producing a tapered wake.
             Vector2 lateral = new Vector2(-direction.y, direction.x);
             float side = Vector2.Dot(p-nearest,lateral);
-            float inward = Mathf.Clamp(side/r,-1f,1f)*shift*0.45f;
+            float inward = Mathf.Clamp(side/r,-1f,1f)*shift*0.25f;
             Vector2 source = p-direction*shift+lateral*inward;
             float moved = Sample(milk,source.x*n-0.5f,source.y*n-0.5f);
             // A narrow mixing core reduces surface foam without erasing the whole stroke.
