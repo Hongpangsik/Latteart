@@ -34,7 +34,8 @@ public class LatteFoamSimulator : MonoBehaviour
     [SerializeField, Range(0f, 1f)] private float foamDamping = 0.004f;
     [SerializeField, Range(0f, 3f)] private float foamDisplacement = 1.2f;
     [SerializeField, Range(1f, 3f)] private float foamPushRadiusScale = 1.8f;
-    private float[] foam, foamNext;
+    [SerializeField, Range(0f, 1f)] private float foamEdgePreservation = 0.8f;
+    private float[] foam, foamNext, foamAdvected;
     private float[] milk, milkNext, vx, vy, vxNext, vyNext, pressure, pressureNext, divergence;
     private Texture2D result;
     private Color32[] pixels;
@@ -52,7 +53,7 @@ public class LatteFoamSimulator : MonoBehaviour
         n = Mathf.Clamp(resolution, 32, 256);
         int count = n * n;
         milk = new float[count]; milkNext = new float[count];
-        foam = new float[count]; foamNext = new float[count];
+        foam = new float[count]; foamNext = new float[count]; foamAdvected = new float[count];
         vx = new float[count]; vy = new float[count];
         vxNext = new float[count]; vyNext = new float[count];
         pressure = new float[count]; pressureNext = new float[count];
@@ -300,6 +301,15 @@ public class LatteFoamSimulator : MonoBehaviour
             if (!Inside(x,y-1) || !Inside(x,y+1)) vy[k] = 0;
         }
 
+        // First pass for bounded MacCormack surface transport.
+        for (int y = 1; y < n-1; y++)
+        for (int x = 1; x < n-1; x++)
+        {
+            int k = At(x,y);
+            foamAdvected[k] = Inside(x,y)
+                ? Sample(foam, x - vx[k]*dt*n, y - vy[k]*dt*n) : 0f;
+        }
+
         // Advect milk, then introduce a small local diffusion.
         for (int y = 1; y < n-1; y++)
         for (int x = 1; x < n-1; x++)
@@ -316,7 +326,20 @@ public class LatteFoamSimulator : MonoBehaviour
             if (Inside(x,y+1)) {neighbors+=milk[At(x,y+1)];count++;}
             float mix = count > 0 ? neighbors / count : moved;
             milkNext[k] = Mathf.Clamp01(Mathf.Lerp(moved, mix, diffusion) * Mathf.Exp(-concentrationDamping * dt));
-            float movedFoam = Sample(foam, px, py);
+            float movedFoam = foamAdvected[k];
+            // Reverse transport estimates interpolation loss. Limit the correction
+            // to the original donor neighborhood to avoid artificial overshoots.
+            float reverse = Sample(foamAdvected, x + vx[k]*dt*n, y + vy[k]*dt*n);
+            float corrected = movedFoam + 0.5f * (foam[k] - reverse);
+            float sx = Mathf.Clamp(px, 0f, n-1f);
+            float sy = Mathf.Clamp(py, 0f, n-1f);
+            int x0 = Mathf.FloorToInt(sx), y0 = Mathf.FloorToInt(sy);
+            int x1 = Mathf.Min(n-1,x0+1), y1 = Mathf.Min(n-1,y0+1);
+            float a = foam[At(x0,y0)], b = foam[At(x1,y0)];
+            float c = foam[At(x0,y1)], d = foam[At(x1,y1)];
+            float lo = Mathf.Min(Mathf.Min(a,b),Mathf.Min(c,d));
+            float hi = Mathf.Max(Mathf.Max(a,b),Mathf.Max(c,d));
+            movedFoam = Mathf.Lerp(movedFoam, Mathf.Clamp(corrected,lo,hi), foamEdgePreservation);
             float foamNeighbors = 0f;
             if (Inside(x-1,y)) foamNeighbors += foam[At(x-1,y)];
             if (Inside(x+1,y)) foamNeighbors += foam[At(x+1,y)];
@@ -357,6 +380,7 @@ public class LatteFoamSimulator : MonoBehaviour
         System.Array.Clear(milkNext,0,milkNext.Length);
         System.Array.Clear(foam,0,foam.Length);
         System.Array.Clear(foamNext,0,foamNext.Length);
+        System.Array.Clear(foamAdvected,0,foamAdvected.Length);
         System.Array.Clear(vx,0,vx.Length);
         System.Array.Clear(vy,0,vy.Length);
         System.Array.Clear(vxNext,0,vxNext.Length);
