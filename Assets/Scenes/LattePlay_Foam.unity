@@ -2394,7 +2394,7 @@ MonoBehaviour:
   velocityDamping: 1
   concentrationDamping: 0.004
   diffusion: 0.005
-  injectionRadius: 0.095
+  injectionRadius: 0.065
   foamEdgeThreshold: 0.12
   milkRate: 7
   outwardPush: 8
