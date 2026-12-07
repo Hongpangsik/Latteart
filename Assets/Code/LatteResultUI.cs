@@ -8,7 +8,6 @@ public class LatteResultUI : MonoBehaviour
     [SerializeField] private TMP_Text scoreText, statusText;
     [SerializeField] private TMP_Text[] metricLabels, metricValues;
     [SerializeField] private Slider[] metricBars;
-    [SerializeField] private TMP_Text feedbackText;
     public void Show(Texture reference, Texture drawing, LatteImageEvaluator.Result result, string path, string pattern)
     {
         if(referenceImage != null) { referenceImage.texture = reference; referenceImage.gameObject.SetActive(reference != null); }
@@ -21,7 +20,6 @@ public class LatteResultUI : MonoBehaviour
             if(metricValues!=null && i<metricValues.Length && metricValues[i]!=null) { metricValues[i].gameObject.SetActive(visible); if(visible) metricValues[i].text=$"{result.scores[i]:F1}"; }
             if(metricBars!=null && i<metricBars.Length && metricBars[i]!=null) { metricBars[i].gameObject.SetActive(visible); if(visible) { metricBars[i].minValue=0; metricBars[i].maxValue=100; metricBars[i].value=result.scores[i]; metricBars[i].interactable=false; } }
         }
-        if(feedbackText!=null) feedbackText.text=result!=null?result.feedback:"제작 이미지가 저장되었습니다.";
         if(panel != null) panel.SetActive(true);
     }
     public void Hide() { if(panel != null) panel.SetActive(false); }
