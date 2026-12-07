@@ -131,6 +131,8 @@ public class LatteArtPainter : MonoBehaviour
     [SerializeField] private float rosettaWiggleThreshold=0.025f;
     [SerializeField] private float rosettaFinishHeight=0.12f;
     private float rosettaDirection;
+    private Vector2 rosettaAxis = Vector2.up;
+    private bool rosettaAxisLocked;
     private float rosettaLastLeafDistance;
     private void UpdateRosetta()
     {
@@ -150,17 +152,26 @@ public class LatteArtPainter : MonoBehaviour
         if(visibility<minPaintVisibility) return;
         if(!rosettaStarted) {
             rosettaStarted=true; rosettaStart=rosettaPrevious=rosettaExtreme=uv;
-            rosettaDirection=1f;
+            rosettaAxis=Vector2.up; rosettaAxisLocked=false;
             RenderRosettaShape(false);
         }
-        float dx=uv.x-rosettaExtreme.x;
+        if(!rosettaAxisLocked) {
+            Vector2 travel=uv-rosettaStart;
+            if(Mathf.Abs(travel.y)>=0.035f) {
+                rosettaAxis=new Vector2(0,Mathf.Sign(travel.y));
+                rosettaAxisLocked=true;
+                RenderRosettaShape(false);
+            }
+        }
+        Vector2 lateral=new Vector2(rosettaAxis.y,-rosettaAxis.x);
+        float dx=Vector2.Dot(uv-rosettaExtreme,lateral);
         if(rosettaSign==0 && Mathf.Abs(dx)>=rosettaWiggleThreshold) { rosettaSign=dx>0?1:-1; rosettaExtreme=uv; }
         else if(rosettaSign!=0) {
             if(dx*rosettaSign>0) rosettaExtreme=uv;
             else if(dx*rosettaSign<=-rosettaWiggleThreshold) {
                 if(rosettaTurns.Count<16) {
                     rosettaTurns.Add(rosettaExtreme);
-                    rosettaTravel=Mathf.Max(rosettaTravel,Mathf.Abs(uv.y-rosettaStart.y));
+                    rosettaTravel=Mathf.Max(rosettaTravel,Mathf.Abs(Vector2.Dot(uv-rosettaStart,rosettaAxis)));
                     RenderRosettaShape(false);
                     Debug.Log("Rosetta turns: "+rosettaTurns.Count);
                 }
@@ -181,6 +192,7 @@ public class LatteArtPainter : MonoBehaviour
         var pixels=new Color[n*n];
         for(int y=0;y<n;y++) for(int x=0;x<n;x++) {
             float u=(x+0.5f)/n*2f-1f, v=(y+0.5f)/n;
+            if(rosettaAxis.y<0) v=1f-v;
             float d=u*u/0.42f+Mathf.Pow((v-0.12f)/0.11f,2);
             float coverage=1f-Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(0.90f,1.04f,d));
             for(int i=0;i<pairs;i++) {
@@ -204,7 +216,7 @@ public class LatteArtPainter : MonoBehaviour
         RenderTexture.active=heartCandidateTexture;
         GL.PushMatrix(); GL.LoadPixelMatrix(0,textureSize,0,textureSize);
         float cx=Mathf.Clamp(rosettaStart.x,width/2f,1f-width/2f);
-        float cy0=Mathf.Clamp(rosettaStart.y-length*0.12f,0f,1f-length);
+        float cy0=Mathf.Clamp(rosettaStart.y-length*(rosettaAxis.y<0?0.88f:0.12f),0f,1f-length);
         Graphics.DrawTexture(new Rect((cx-width/2f)*textureSize,cy0*textureSize,width*textureSize,length*textureSize),tex);
         GL.PopMatrix(); RenderTexture.active=previous;
         Destroy(tex); CompositeDrawingLayers();
@@ -579,7 +591,7 @@ public class LatteArtPainter : MonoBehaviour
         ClearLayerTexture(baseDrawingTexture);
         ClearLayerTexture(heartCandidateTexture);
         heartRendered = false;
-        rosettaTurns.Clear(); rosettaStarted=rosettaFinished=false; rosettaSign=0; rosettaTravel=0; rosettaDirection=0; rosettaLastLeafDistance=0;
+        rosettaTurns.Clear(); rosettaStarted=rosettaFinished=false; rosettaSign=0; rosettaTravel=0; rosettaDirection=0; rosettaLastLeafDistance=0; rosettaAxisLocked=false; rosettaAxis=Vector2.up;
     }
 
     private void OnDestroy()
