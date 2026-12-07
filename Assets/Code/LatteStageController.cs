@@ -8,6 +8,8 @@ public class LatteStageController : MonoBehaviour
     public enum Stage { Practice, Heart, Rosetta }
     [SerializeField] private Stage stage;
     [SerializeField] private Texture2D referenceImage;
+    [SerializeField] private Texture2D practiceHeartReference, practiceRosettaReference;
+    [SerializeField, Range(0,100)] private float recognitionThreshold=65f;
     [SerializeField] private LatteArtPainter legacyPainter;
     [SerializeField] private LatteFoamSimulator foamSimulator;
     [SerializeField] private bool useFoam;
@@ -38,12 +40,18 @@ public class LatteStageController : MonoBehaviour
             Directory.CreateDirectory(folder);
             string path = Path.Combine(folder,System.DateTime.Now.ToString("yyyyMMdd_HHmmss_fff")+"_"+System.Guid.NewGuid().ToString("N")+".png");
             File.WriteAllBytes(path,snapshot.EncodeToPNG());
-            float? score = stage == Stage.Practice ? (float?)null : LatteImageEvaluator.Compare(referenceImage,snapshot);
+            LatteImageEvaluator.Result score = stage == Stage.Practice ? null : LatteImageEvaluator.Evaluate(referenceImage,snapshot,stage==Stage.Rosetta);
+            string pattern="자유 패턴";
+            if(stage==Stage.Practice) {
+                float h=practiceHeartReference!=null?LatteImageEvaluator.Evaluate(practiceHeartReference,snapshot,false).scores[0]:0;
+                float r=practiceRosettaReference!=null?LatteImageEvaluator.Evaluate(practiceRosettaReference,snapshot,true).scores[0]:0;
+                if(Mathf.Max(h,r)>=recognitionThreshold) pattern=h>=r?"하트 패턴":"로제타 패턴";
+            }
             submitted = snapshot; snapshot = null;
             if(pauseOnSubmit != null) foreach(var behaviour in pauseOnSubmit) if(behaviour != null && behaviour != this) behaviour.enabled = false;
             if(playPanel != null) playPanel.SetActive(false);
-            resultUI.Show(stage == Stage.Practice ? null : referenceImage,submitted,score,path);
-            Debug.Log("Saved: "+path+" Score: "+score);
+            resultUI.Show(stage == Stage.Practice ? null : referenceImage,submitted,score,path,pattern);
+            Debug.Log("Saved: "+path+" Score: "+(score!=null?score.totalScore.ToString("F1"):pattern));
         } catch(System.Exception e) {
             busy = false;
             if(statusText != null) statusText.text = e.Message;
