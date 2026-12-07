@@ -44,7 +44,11 @@ public class LatteFluidPitcherInput : MonoBehaviour
         float lift = Mathf.InverseLerp(nearFoamHeight, thinStreamHeight, height);
         float radiusScale = Mathf.Lerp(1f, thinRadiusScale, lift);
         float surfaceStrength = strength * Mathf.Lerp(1f, 0.65f, lift);
-        if (surfaceStrength > 0.01f) fluid.Inject(uv, motion, surfaceStrength, radiusScale, Mathf.Lerp(1f, 0.35f, lift));
+        float pull = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.55f, 0.9f, lift));
+        if (tracking && pull > 0.01f && surfaceStrength > 0.01f)
+            fluid.PullThrough(previous, uv, strength * pull);
+        if (surfaceStrength > 0.01f)
+            fluid.Inject(uv, motion, surfaceStrength * Mathf.Lerp(1f, 0.3f, pull), radiusScale, Mathf.Lerp(1f, 0.35f, lift));
         previous = uv;
         tracking = strength > 0.01f;
     }
