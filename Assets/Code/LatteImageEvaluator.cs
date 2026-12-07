@@ -88,9 +88,9 @@ public static class LatteImageEvaluator
             float detail=te+ue==0?0:200f*em/(te+ue);
             float stem=stemTarget==0?0:100f*2f*stemMatch/(stemTarget+stemMatch+stemExtra);
             var result=new Result();
-            result.labels=rosetta?new[]{"형태 유사도","좌우 면적 균형","경계 일치도","중심 영역 일치도"}:new[]{"형태 유사도","좌우 대칭도","거품 면적 유사도","중심 위치 정확도"};
-            result.scores=rosetta?new[]{shape,balance,detail,stem}:new[]{shape,symmetry,area,center};
-            float[] weights=rosetta?new[]{.4f,.25f,.2f,.15f}:new[]{.4f,.3f,.2f,.1f};
+            result.labels=new[]{"형태 유사도","경계 일치도","좌우 대칭도","중심영역 일치도"};
+            result.scores=new[]{shape,detail,symmetry,stem};
+            float[] weights=new[]{.4f,.25f,.2f,.15f};
             int weakest=0;
             for(int i=0;i<4;i++){result.totalScore+=result.scores[i]*weights[i];if(result.scores[i]<result.scores[weakest])weakest=i;}
             result.feedback=ua==0?"거품을 먼저 만들어 주세요.":result.totalScore>=90?"목표 패턴과 잘 일치합니다.":result.labels[weakest]+" 항목을 개선해 보세요.";
