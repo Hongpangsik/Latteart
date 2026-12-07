@@ -139,7 +139,7 @@ public class LatteArtPainter : MonoBehaviour
         float height=pourPoint!=null?Mathf.Max(0,pourPoint.position.y-hit.y):0;
         if (Time.frameCount % 60 == 0)
             Debug.Log($"[Rosetta] hit=true UV={uv} height={height:F3} visibility={CalculatePaintVisibility(hit):F2} turns={rosettaTurns.Count}");
-        if(height>=rosettaFinishHeight && rosettaTurns.Count>=4) {
+        if(height>=Mathf.Max(rosettaFinishHeight,fullVisibilityDistance+0.12f) && rosettaTurns.Count>=4) {
             if(rosettaTurns.Count>=4 && Vector2.Distance(uv,rosettaPrevious)>=0.045f) {
                 RenderRosetta(uv,true); rosettaFinished=true;
             }
@@ -169,17 +169,17 @@ public class LatteArtPainter : MonoBehaviour
         float length=Mathf.Clamp(rosettaTravel,0.08f,0.48f);
         int count=rosettaTurns.Count;
         float center=rosettaStart.x;
-        brushSize=0.075f;
+        brushSize=0.13f;
         PaintToTexture(heartCandidateTexture,rosettaStart);
         for(int i=0;i<count;i++) {
             float t=(i+1f)/Mathf.Max(1,count);
             float y=rosettaStart.y+direction*length*t;
-            float width=Mathf.Clamp(Mathf.Abs(rosettaTurns[i].x-center),0.025f,0.20f)*(1f-0.55f*t);
+            float width=Mathf.Clamp(Mathf.Abs(rosettaTurns[i].x-center),0.055f,0.24f)*(1f-0.45f*t);
             float side=rosettaTurns[i].x>=center?1f:-1f;
-            brushSize=Mathf.Lerp(0.045f,0.018f,t);
+            brushSize=Mathf.Lerp(0.085f,0.035f,t);
             for(int j=0;j<=24;j++) {
                 float s=j/24f;
-                PaintToTexture(heartCandidateTexture,new Vector2(center+side*width*Mathf.Sin(s*Mathf.PI),y-direction*0.045f*s));
+                PaintToTexture(heartCandidateTexture,new Vector2(center+side*width*Mathf.Sin(s*Mathf.PI),y-direction*0.075f*s));
             }
         }
         if(finish) {
