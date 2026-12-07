@@ -114,6 +114,45 @@ public class LatteFluidSimulator : MonoBehaviour
         dirty = true;
     }
 
+    [Header("Pull-through deformation")]
+    [SerializeField] private float pullRadius = 0.085f;
+    [SerializeField] private float pullStrength = 1.8f;
+    [SerializeField] private float mixingStrength = 2.2f;
+
+    // Local surface displacement by a moving thin stream, not a heart stamp.
+    public void PullThrough(Vector2 from, Vector2 to, float strength)
+    {
+        if (milk == null) return;
+        Vector2 delta = to - from;
+        float length = delta.magnitude;
+        if (length < 0.0001f || length > 0.15f) return;
+        Vector2 direction = delta / length;
+        float r = Mathf.Max(0.02f, pullRadius);
+        int xmin = Mathf.Max(1, Mathf.FloorToInt((Mathf.Min(from.x,to.x)-r)*n));
+        int xmax = Mathf.Min(n-2, Mathf.CeilToInt((Mathf.Max(from.x,to.x)+r)*n));
+        int ymin = Mathf.Max(1, Mathf.FloorToInt((Mathf.Min(from.y,to.y)-r)*n));
+        int ymax = Mathf.Min(n-2, Mathf.CeilToInt((Mathf.Max(from.y,to.y)+r)*n));
+        System.Array.Copy(milk, milkNext, milk.Length);
+        for (int y=ymin; y<=ymax; y++)
+        for (int x=xmin; x<=xmax; x++)
+        {
+            if (!Inside(x,y)) continue;
+            Vector2 p = new Vector2((x+0.5f)/n,(y+0.5f)/n);
+            Vector2 nearest = from + direction * Mathf.Clamp(Vector2.Dot(p-from,direction),0f,length);
+            float distance = Vector2.Distance(p,nearest);
+            if (distance >= r) continue;
+            float weight = 1f-Mathf.SmoothStep(0f,1f,distance/r);
+            float shift = Mathf.Min(r*0.45f,length*pullStrength*strength*weight);
+            Vector2 source = p-direction*shift;
+            float moved = Sample(milk,source.x*n-0.5f,source.y*n-0.5f);
+            // A narrow mixing core reduces surface foam without erasing the whole stroke.
+            float core = Mathf.Exp(-distance*distance/(r*r*0.045f));
+            milkNext[At(x,y)] = Mathf.Clamp01(moved*Mathf.Exp(-mixingStrength*length*strength*core));
+        }
+        Swap(ref milk,ref milkNext);
+        dirty = true;
+    }
+
     private void Update()
     {
         if (milk == null) return;
