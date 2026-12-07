@@ -35,6 +35,8 @@ public class LatteFoamSimulator : MonoBehaviour
     [SerializeField, Range(0f, 3f)] private float foamDisplacement = 1.2f;
     [SerializeField, Range(1f, 3f)] private float foamPushRadiusScale = 1.8f;
     [SerializeField, Range(0f, 1f)] private float foamEdgePreservation = 0.8f;
+    [SerializeField, Range(1f, 2f)] private float movingFoamBoost = 1.5f;
+    [SerializeField, Min(0.01f)] private float fullBoostSpeed = 0.65f;
     private float[] foam, foamNext, foamAdvected;
     private float[] milk, milkNext, vx, vy, vxNext, vyNext, pressure, pressureNext, divergence;
     private Texture2D result;
@@ -95,11 +97,31 @@ public class LatteFoamSimulator : MonoBehaviour
 
     public void Inject(Vector2 uv, Vector2 motionUVPerSecond, float intensity = 1f, float radiusScale = 1f, float pushScale = 1f, float surfaceFraction = 1f)
     {
+        InjectAlongPath(uv, uv, motionUVPerSecond, intensity, radiusScale, pushScale, surfaceFraction);
+    }
+
+    public void InjectAlongPath(Vector2 from, Vector2 uv, Vector2 motionUVPerSecond, float intensity, float radiusScale, float pushScale, float surfaceFraction = 1f)
+    {
         if (milk == null) return;
         if ((uv - Vector2.one * 0.5f).sqrMagnitude >= 0.25f) return;
         intensity = Mathf.Clamp01(intensity);
         float r = Mathf.Clamp(injectionRadius * radiusScale, 0.003f, 0.25f);
         float dt = Time.deltaTime > 0 ? Mathf.Min(Time.deltaTime, 0.05f) : 0.016f;
+        float distance = Vector2.Distance(from, uv);
+        if (distance > 0.15f) { from = uv; distance = 0f; motionUVPerSecond = Vector2.zero; }
+        int samples = Mathf.Clamp(Mathf.CeilToInt(distance / Mathf.Max(0.5f/n, r*0.35f)), 1, 32);
+        float boost = Mathf.Lerp(1f, movingFoamBoost, Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(0.04f,fullBoostSpeed,motionUVPerSecond.magnitude)));
+        for (int i = 0; i < samples; i++)
+        {
+            Vector2 point = samples == 1 ? uv : Vector2.Lerp(from,uv,(i+0.5f)/samples);
+            if ((point - Vector2.one*0.5f).sqrMagnitude >= 0.25f) continue;
+            InjectSample(point, motionUVPerSecond, intensity, r, pushScale, surfaceFraction, dt/samples, boost);
+        }
+        dirty = true;
+    }
+
+    private void InjectSample(Vector2 uv, Vector2 motionUVPerSecond, float intensity, float r, float pushScale, float surfaceFraction, float dt, float boost)
+    {
         DisplaceFoam(uv, r, intensity * Mathf.Clamp01(surfaceFraction) * pushScale, dt);
         int xmin = Mathf.Max(1, Mathf.FloorToInt((uv.x - r) * n));
         int xmax = Mathf.Min(n - 2, Mathf.CeilToInt((uv.x + r) * n));
@@ -116,7 +138,7 @@ public class LatteFoamSimulator : MonoBehaviour
             int k = At(x, y);
             float deposited = milkRate * intensity * falloff * dt;
             milk[k] = Mathf.Clamp01(milk[k] + deposited);
-            foam[k] = Mathf.Clamp01(foam[k] + deposited * Mathf.Clamp01(surfaceFraction));
+            foam[k] = Mathf.Clamp01(foam[k] + deposited * Mathf.Clamp01(surfaceFraction) * boost);
             Vector2 radial = offset / Mathf.Max(r, 0.0001f);
             Vector2 impulse = (radial * outwardPush * pushScale + motionUVPerSecond * directionalPush) * intensity * falloff * dt;
             vx[k] += impulse.x;
