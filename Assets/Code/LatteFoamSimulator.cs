@@ -32,6 +32,8 @@ public class LatteFoamSimulator : MonoBehaviour
     [Header("Surface foam")]
     [SerializeField, Range(0f, 0.2f)] private float foamDiffusion = 0.002f;
     [SerializeField, Range(0f, 1f)] private float foamDamping = 0.004f;
+    [SerializeField, Range(0f, 3f)] private float foamDisplacement = 1.2f;
+    [SerializeField, Range(1f, 3f)] private float foamPushRadiusScale = 1.8f;
     private float[] foam, foamNext;
     private float[] milk, milkNext, vx, vy, vxNext, vyNext, pressure, pressureNext, divergence;
     private Texture2D result;
@@ -96,11 +98,12 @@ public class LatteFoamSimulator : MonoBehaviour
         if ((uv - Vector2.one * 0.5f).sqrMagnitude >= 0.25f) return;
         intensity = Mathf.Clamp01(intensity);
         float r = Mathf.Clamp(injectionRadius * radiusScale, 0.003f, 0.25f);
+        float dt = Time.deltaTime > 0 ? Mathf.Min(Time.deltaTime, 0.05f) : 0.016f;
+        DisplaceFoam(uv, r, intensity * Mathf.Clamp01(surfaceFraction) * pushScale, dt);
         int xmin = Mathf.Max(1, Mathf.FloorToInt((uv.x - r) * n));
         int xmax = Mathf.Min(n - 2, Mathf.CeilToInt((uv.x + r) * n));
         int ymin = Mathf.Max(1, Mathf.FloorToInt((uv.y - r) * n));
         int ymax = Mathf.Min(n - 2, Mathf.CeilToInt((uv.y + r) * n));
-        float dt = Time.deltaTime > 0 ? Mathf.Min(Time.deltaTime, 0.05f) : 0.016f;
         for (int y = ymin; y <= ymax; y++)
         for (int x = xmin; x <= xmax; x++)
         {
@@ -119,6 +122,33 @@ public class LatteFoamSimulator : MonoBehaviour
             vy[k] += impulse.y;
         }
         dirty = true;
+    }
+
+    // Expand existing surface foam locally before depositing fresh foam.
+    // Inverse radial mapping avoids holes from forward splatting.
+    private void DisplaceFoam(Vector2 uv, float radius, float strength, float dt)
+    {
+        if (strength <= 0f || foamDisplacement <= 0f) return;
+        float reach = radius * foamPushRadiusScale;
+        float expansion = Mathf.Min(0.2f, foamDisplacement * strength * dt);
+        int xmin = Mathf.Max(1, Mathf.FloorToInt((uv.x - reach) * n));
+        int xmax = Mathf.Min(n - 2, Mathf.CeilToInt((uv.x + reach) * n));
+        int ymin = Mathf.Max(1, Mathf.FloorToInt((uv.y - reach) * n));
+        int ymax = Mathf.Min(n - 2, Mathf.CeilToInt((uv.y + reach) * n));
+        System.Array.Copy(foam, foamNext, foam.Length);
+        for (int y = ymin; y <= ymax; y++)
+        for (int x = xmin; x <= xmax; x++)
+        {
+            if (!Inside(x, y)) continue;
+            Vector2 p = new Vector2((x + 0.5f) / n, (y + 0.5f) / n);
+            Vector2 offset = p - uv;
+            float t = offset.magnitude / reach;
+            if (t >= 1f) continue;
+            float weight = 1f - Mathf.SmoothStep(0f, 1f, t);
+            Vector2 source = uv + offset / (1f + expansion * weight);
+            foamNext[At(x,y)] = Sample(foam, source.x * n - 0.5f, source.y * n - 0.5f);
+        }
+        Swap(ref foam, ref foamNext);
     }
 
     [Header("Pull-through deformation")]
