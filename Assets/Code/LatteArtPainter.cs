@@ -130,6 +130,8 @@ public class LatteArtPainter : MonoBehaviour
     private float rosettaTravel;
     [SerializeField] private float rosettaWiggleThreshold=0.025f;
     [SerializeField] private float rosettaFinishHeight=0.12f;
+    private float rosettaDirection;
+    private float rosettaLastLeafDistance;
     private void UpdateRosetta()
     {
         if (!milkPourController.IsHittingSurface) { rosettaSign=0; return; }
@@ -137,60 +139,61 @@ public class LatteArtPainter : MonoBehaviour
         Vector3 hit=milkPourController.CurrentSurfacePoint;
         Vector2 uv=latteSurfaceMesh.WorldToSurfaceUV(hit);
         float height=pourPoint!=null?Mathf.Max(0,pourPoint.position.y-hit.y):0;
-        if (Time.frameCount % 60 == 0)
-            Debug.Log($"[Rosetta] hit=true UV={uv} height={height:F3} visibility={CalculatePaintVisibility(hit):F2} turns={rosettaTurns.Count}");
         if(height>=Mathf.Max(rosettaFinishHeight,fullVisibilityDistance+0.12f) && rosettaTurns.Count>=4) {
-            if(rosettaTurns.Count>=4 && Vector2.Distance(uv,rosettaPrevious)>=0.045f) {
-                RenderRosetta(uv,true); rosettaFinished=true;
+            if(Vector2.Distance(uv,rosettaPrevious)>=0.045f) {
+                float old=brushSize;
+                brushSize=0.018f;
+                for(int j=0;j<=80;j++) PaintToTexture(heartCandidateTexture,Vector2.Lerp(rosettaStart,rosettaStart+Vector2.up*rosettaDirection*rosettaLastLeafDistance,j/80f));
+                brushSize=old;
+                CompositeDrawingLayers();
+                rosettaFinished=true;
             }
             return;
         }
         if(CalculatePaintVisibility(hit)<minPaintVisibility) return;
-        if(!rosettaStarted) { rosettaStarted=true; rosettaStart=rosettaPrevious=rosettaExtreme=uv; }
+        if(!rosettaStarted) {
+            rosettaStarted=true; rosettaStart=rosettaPrevious=rosettaExtreme=uv;
+            float old=brushSize; brushSize=0.10f;
+            PaintToTexture(heartCandidateTexture,uv); brushSize=old;
+            CompositeDrawingLayers();
+        }
+        if(rosettaDirection==0 && Mathf.Abs(uv.y-rosettaStart.y)>=0.025f)
+            rosettaDirection=Mathf.Sign(uv.y-rosettaStart.y);
         float dx=uv.x-rosettaExtreme.x;
         if(rosettaSign==0 && Mathf.Abs(dx)>=rosettaWiggleThreshold) { rosettaSign=dx>0?1:-1; rosettaExtreme=uv; }
         else if(rosettaSign!=0) {
             if(dx*rosettaSign>0) rosettaExtreme=uv;
             else if(dx*rosettaSign<=-rosettaWiggleThreshold) {
-                if(rosettaTurns.Count<24) rosettaTurns.Add(rosettaExtreme);
+                if(rosettaDirection!=0 && rosettaTurns.Count<16) {
+                    float progress=Mathf.Max(0,(rosettaExtreme.y-rosettaStart.y)*rosettaDirection);
+                    float distance=Mathf.Max(progress,rosettaLastLeafDistance+0.026f);
+                    if(distance<=0.42f) {
+                        rosettaTurns.Add(rosettaExtreme);
+                        rosettaLastLeafDistance=distance;
+                        AddRosettaLeaf(rosettaExtreme,distance);
+                        Debug.Log("Rosetta turns: "+rosettaTurns.Count);
+                    }
+                }
                 rosettaSign=-rosettaSign; rosettaExtreme=uv;
-                Debug.Log("Rosetta turns: "+rosettaTurns.Count);
             }
         }
-        rosettaTravel=Mathf.Max(rosettaTravel,Mathf.Abs(uv.y-rosettaStart.y));
         rosettaPrevious=uv;
-        RenderRosetta(uv,false);
     }
-    private void RenderRosetta(Vector2 uv,bool finish)
+    private void AddRosettaLeaf(Vector2 extreme,float distance)
     {
-        ClearLayerTexture(heartCandidateTexture);
         float old=brushSize;
-        float direction=rosettaPrevious.y>=rosettaStart.y?1f:-1f;
-        float length=Mathf.Clamp(rosettaTravel,0.08f,0.48f);
-        int count=rosettaTurns.Count;
-        float center=rosettaStart.x;
-        brushSize=0.13f;
-        PaintToTexture(heartCandidateTexture,rosettaStart);
-        for(int i=0;i<count;i++) {
-            float t=(i+1f)/Mathf.Max(1,count);
-            float y=rosettaStart.y+direction*length*t;
-            float width=Mathf.Clamp(Mathf.Abs(rosettaTurns[i].x-center),0.055f,0.24f)*(1f-0.45f*t);
-            float side=rosettaTurns[i].x>=center?1f:-1f;
-            brushSize=Mathf.Lerp(0.085f,0.035f,t);
-            for(int j=0;j<=24;j++) {
-                float s=j/24f;
-                PaintToTexture(heartCandidateTexture,new Vector2(center+side*width*Mathf.Sin(s*Mathf.PI),y-direction*0.075f*s));
-            }
-        }
-        if(finish) {
-            brushSize=0.012f;
-            for(int j=0;j<=80;j++) PaintToTexture(heartCandidateTexture,Vector2.Lerp(new Vector2(center,rosettaStart.y),new Vector2(center,rosettaStart.y+direction*length),j/80f));
+        float t=Mathf.Clamp01(distance/0.42f);
+        float width=Mathf.Clamp(Mathf.Abs(extreme.x-rosettaStart.x),0.06f,0.20f)*Mathf.Lerp(1f,0.48f,t);
+        float side=extreme.x>=rosettaStart.x?1f:-1f;
+        float y=rosettaStart.y+rosettaDirection*distance;
+        for(int j=0;j<=32;j++) {
+            float s=j/32f;
+            brushSize=Mathf.Lerp(0.065f,0.025f,t)*Mathf.Lerp(0.65f,1f,Mathf.Sin(s*Mathf.PI));
+            PaintToTexture(heartCandidateTexture,new Vector2(rosettaStart.x+side*width*Mathf.Sin(s*Mathf.PI),y-rosettaDirection*0.045f*s));
         }
         brushSize=old;
         CompositeDrawingLayers();
     }
-
-
 
     private void Awake()
     {
@@ -561,7 +564,7 @@ public class LatteArtPainter : MonoBehaviour
         ClearLayerTexture(baseDrawingTexture);
         ClearLayerTexture(heartCandidateTexture);
         heartRendered = false;
-        rosettaTurns.Clear(); rosettaStarted=rosettaFinished=false; rosettaSign=0; rosettaTravel=0;
+        rosettaTurns.Clear(); rosettaStarted=rosettaFinished=false; rosettaSign=0; rosettaTravel=0; rosettaDirection=0; rosettaLastLeafDistance=0;
     }
 
     private void OnDestroy()
