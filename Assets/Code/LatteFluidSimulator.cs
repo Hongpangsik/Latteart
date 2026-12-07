@@ -120,7 +120,7 @@ public class LatteFluidSimulator : MonoBehaviour
     [SerializeField] private float mixingStrength = 0.15f;
 
     private float[] pullBudget;
-    [SerializeField] private float maxPullDisplacement = 0.045f;
+    [SerializeField] private float maxPullDisplacement = 0.095f;
 
     public void BeginPullStroke()
     {
@@ -152,7 +152,7 @@ public class LatteFluidSimulator : MonoBehaviour
             Vector2 q = Vector2.Lerp(from,to,(float)j/samples);
             contact = Mathf.Max(contact, Sample(milk,q.x*n-0.5f,q.y*n-0.5f));
         }
-        strength *= Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(0.12f,0.55f,contact));
+        strength *= Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(0.08f,0.35f,contact));
         if (strength < 0.001f) return;
         System.Array.Copy(milk, milkNext, milk.Length);
         for (int y=ymin; y<=ymax; y++)
@@ -164,10 +164,11 @@ public class LatteFluidSimulator : MonoBehaviour
             float distance = Vector2.Distance(p,nearest);
             if (distance >= r) continue;
             float weight = 1f-Mathf.SmoothStep(0f,1f,distance/r);
-            weight = Mathf.Sqrt(weight);
+            // Concentrate displacement near the stream while preserving the shoulders.
+            weight = weight * (0.65f + 0.35f * weight);
             int k = At(x,y);
             float remaining = Mathf.Max(0f,maxPullDisplacement-pullBudget[k]);
-            float shift = Mathf.Min(remaining, Mathf.Min(r*0.15f,length*pullStrength*strength*weight*0.65f));
+            float shift = Mathf.Min(remaining, Mathf.Min(r*0.20f,length*pullStrength*strength*weight*0.85f));
             if (shift <= 0f) continue;
             pullBudget[k] += shift;
             // The center travels faster than the shoulders, producing a tapered wake.
