@@ -1,0 +1,328 @@
+using UnityEngine;
+
+/// <summary>
+/// Independent CPU fluid prototype. No dependency on the legacy heart renderer.
+/// Simulates milk concentration and a damped velocity field inside a circular cup.
+/// Intended for PC validation before considering a compute-shader backend.
+/// </summary>
+public class LatteFoamSimulator : MonoBehaviour
+{
+    [Header("Simulation")]
+    [SerializeField, Range(32, 256)] private int resolution = 128;
+    [SerializeField, Range(0.005f, 0.05f)] private float simulationStep = 0.016f;
+    [SerializeField, Range(1, 8)] private int pressureIterations = 5;
+    [SerializeField, Range(0f, 5f)] private float velocityDamping = 1.0f;
+    [SerializeField, Range(0f, 1f)] private float concentrationDamping = 0.004f;
+    [SerializeField, Range(0f, 0.2f)] private float diffusion = 0.005f;
+
+    [Header("Milk injection")]
+    [SerializeField, Range(0.005f, 0.15f)] private float injectionRadius = 0.095f;
+    [SerializeField, Range(0f, 1f)] private float foamEdgeThreshold = 0.12f;
+    [SerializeField, Range(0.1f, 15f)] private float milkRate = 7f;
+    [SerializeField, Range(0f, 10f)] private float outwardPush = 8f;
+    [SerializeField, Range(0f, 10f)] private float directionalPush = 3f;
+
+    [Header("Display")]
+    [SerializeField] private Renderer targetRenderer;
+    [SerializeField] private string textureProperty = "_BaseMap";
+    [SerializeField] private bool foamOnly = false;
+    [SerializeField] private Color coffeeColor = new Color(0.18f, 0.075f, 0.035f, 1f);
+    [SerializeField] private Color foamColor = new Color(0.99f, 0.92f, 0.77f, 1f);
+
+    private float[] milk, milkNext, vx, vy, vxNext, vyNext, pressure, pressureNext, divergence;
+    private Texture2D result;
+    private Color32[] pixels;
+    private MaterialPropertyBlock properties;
+    private int n;
+    private float accumulator;
+    private bool dirty;
+
+    public Texture2D OutputTexture => result;
+
+    private void Awake() => Initialize();
+
+    private void Initialize()
+    {
+        n = Mathf.Clamp(resolution, 32, 256);
+        int count = n * n;
+        milk = new float[count]; milkNext = new float[count];
+        vx = new float[count]; vy = new float[count];
+        vxNext = new float[count]; vyNext = new float[count];
+        pressure = new float[count]; pressureNext = new float[count];
+        divergence = new float[count];
+        pixels = new Color32[count];
+        result = new Texture2D(n, n, TextureFormat.RGBA32, false, true);
+        result.name = "Latte Fluid (CPU Prototype)";
+        result.wrapMode = TextureWrapMode.Clamp;
+        result.filterMode = FilterMode.Bilinear;
+        properties = new MaterialPropertyBlock();
+        if (targetRenderer != null)
+        {
+            targetRenderer.GetPropertyBlock(properties);
+            properties.SetTexture(textureProperty, result);
+            targetRenderer.SetPropertyBlock(properties);
+        }
+        dirty = true;
+        RenderOutput();
+    }
+
+    private int At(int x, int y) => y * n + x;
+    private bool Inside(int x, int y)
+    {
+        float u = (x + 0.5f) / n - 0.5f;
+        float v = (y + 0.5f) / n - 0.5f;
+        return u * u + v * v <= 0.249f;
+    }
+
+    private float Sample(float[] field, float x, float y)
+    {
+        x = Mathf.Clamp(x, 0, n - 1);
+        y = Mathf.Clamp(y, 0, n - 1);
+        int x0 = Mathf.FloorToInt(x), y0 = Mathf.FloorToInt(y);
+        int x1 = Mathf.Min(n - 1, x0 + 1), y1 = Mathf.Min(n - 1, y0 + 1);
+        float tx = x - x0, ty = y - y0;
+        return Mathf.Lerp(Mathf.Lerp(field[At(x0, y0)], field[At(x1, y0)], tx),
+                          Mathf.Lerp(field[At(x0, y1)], field[At(x1, y1)], tx), ty);
+    }
+
+    public void Inject(Vector2 uv, Vector2 motionUVPerSecond, float intensity = 1f, float radiusScale = 1f, float pushScale = 1f)
+    {
+        if (milk == null) return;
+        if ((uv - Vector2.one * 0.5f).sqrMagnitude >= 0.25f) return;
+        intensity = Mathf.Clamp01(intensity);
+        float r = Mathf.Clamp(injectionRadius * radiusScale, 0.003f, 0.25f);
+        int xmin = Mathf.Max(1, Mathf.FloorToInt((uv.x - r) * n));
+        int xmax = Mathf.Min(n - 2, Mathf.CeilToInt((uv.x + r) * n));
+        int ymin = Mathf.Max(1, Mathf.FloorToInt((uv.y - r) * n));
+        int ymax = Mathf.Min(n - 2, Mathf.CeilToInt((uv.y + r) * n));
+        float dt = Time.deltaTime > 0 ? Mathf.Min(Time.deltaTime, 0.05f) : 0.016f;
+        for (int y = ymin; y <= ymax; y++)
+        for (int x = xmin; x <= xmax; x++)
+        {
+            if (!Inside(x, y)) continue;
+            Vector2 offset = new Vector2((x + 0.5f) / n, (y + 0.5f) / n) - uv;
+            float dist2 = offset.sqrMagnitude;
+            if (dist2 > r * r) continue;
+            float falloff = Mathf.Exp(-2.5f * dist2 / (r * r)) * (1f - Mathf.SmoothStep(0f, 1f, dist2 / (r * r)));
+            int k = At(x, y);
+            milk[k] = Mathf.Clamp01(milk[k] + milkRate * intensity * falloff * dt);
+            Vector2 radial = offset / Mathf.Max(r, 0.0001f);
+            Vector2 impulse = (radial * outwardPush * pushScale + motionUVPerSecond * directionalPush) * intensity * falloff * dt;
+            vx[k] += impulse.x;
+            vy[k] += impulse.y;
+        }
+        dirty = true;
+    }
+
+    [Header("Pull-through deformation")]
+    [SerializeField] private float pullRadius = 0.19f;
+    [SerializeField] private float pullStrength = 4.5f;
+    [SerializeField] private float mixingStrength = 0.15f;
+
+    private float[] pullBudget;
+    [SerializeField] private float maxPullDisplacement = 0.095f;
+
+    public void BeginPullStroke()
+    {
+        if (milk == null) return;
+        if (pullBudget == null || pullBudget.Length != milk.Length)
+            pullBudget = new float[milk.Length];
+        System.Array.Clear(pullBudget, 0, pullBudget.Length);
+    }
+
+    // Local surface displacement by a moving thin stream, not a heart stamp.
+    public void PullThrough(Vector2 from, Vector2 to, float strength)
+    {
+        if (milk == null) return;
+        if (pullBudget == null) BeginPullStroke();
+        Vector2 delta = to - from;
+        float length = delta.magnitude;
+        if (length < 0.0001f || length > 0.15f) return;
+        Vector2 direction = delta / length;
+        float r = Mathf.Max(0.02f, pullRadius);
+        int xmin = Mathf.Max(1, Mathf.FloorToInt((Mathf.Min(from.x,to.x)-r)*n));
+        int xmax = Mathf.Min(n-2, Mathf.CeilToInt((Mathf.Max(from.x,to.x)+r)*n));
+        int ymin = Mathf.Max(1, Mathf.FloorToInt((Mathf.Min(from.y,to.y)-r)*n));
+        int ymax = Mathf.Min(n-2, Mathf.CeilToInt((Mathf.Max(from.y,to.y)+r)*n));
+        // Only deform when the actual stream path encounters existing foam.
+        float contact = 0f;
+        int samples = Mathf.Max(1, Mathf.CeilToInt(length*n*2f));
+        for (int j=0; j<=samples; j++)
+        {
+            Vector2 q = Vector2.Lerp(from,to,(float)j/samples);
+            contact = Mathf.Max(contact, Sample(milk,q.x*n-0.5f,q.y*n-0.5f));
+        }
+        strength *= Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(0.08f,0.35f,contact));
+        if (strength < 0.001f) return;
+        System.Array.Copy(milk, milkNext, milk.Length);
+        for (int y=ymin; y<=ymax; y++)
+        for (int x=xmin; x<=xmax; x++)
+        {
+            if (!Inside(x,y)) continue;
+            Vector2 p = new Vector2((x+0.5f)/n,(y+0.5f)/n);
+            Vector2 nearest = from + direction * Mathf.Clamp(Vector2.Dot(p-from,direction),0f,length);
+            float distance = Vector2.Distance(p,nearest);
+            if (distance >= r) continue;
+            float weight = 1f-Mathf.SmoothStep(0f,1f,distance/r);
+            // Concentrate displacement near the stream while preserving the shoulders.
+            weight = weight * (0.65f + 0.35f * weight);
+            int k = At(x,y);
+            float remaining = Mathf.Max(0f,maxPullDisplacement-pullBudget[k]);
+            float shift = Mathf.Min(remaining, Mathf.Min(r*0.20f,length*pullStrength*strength*weight*0.85f));
+            if (shift <= 0f) continue;
+            pullBudget[k] += shift;
+            // The center travels faster than the shoulders, producing a tapered wake.
+            Vector2 lateral = new Vector2(-direction.y, direction.x);
+            float side = Vector2.Dot(p-nearest,lateral);
+            float inward = Mathf.Clamp(side/r,-1f,1f)*shift*0.25f;
+            Vector2 source = p-direction*shift+lateral*inward;
+            float moved = Sample(milk,source.x*n-0.5f,source.y*n-0.5f);
+            // A narrow mixing core reduces surface foam without erasing the whole stroke.
+            float core = Mathf.Exp(-distance*distance/(r*r*0.045f));
+            milkNext[At(x,y)] = Mathf.Clamp01(moved*Mathf.Exp(-mixingStrength*shift*core));
+        }
+        Swap(ref milk,ref milkNext);
+        dirty = true;
+    }
+
+    private void Update()
+    {
+        if (milk == null) return;
+        accumulator += Mathf.Min(Time.deltaTime, 0.05f);
+        int steps = 0;
+        while (accumulator >= simulationStep && steps < 4)
+        {
+            Simulate(simulationStep);
+            accumulator -= simulationStep;
+            steps++;
+        }
+        if (steps == 4) accumulator = 0f;
+        if (dirty || steps > 0) RenderOutput();
+    }
+
+    private void Simulate(float dt)
+    {
+        // Semi-Lagrangian velocity advection.
+        for (int y = 1; y < n - 1; y++)
+        for (int x = 1; x < n - 1; x++)
+        {
+            int k = At(x, y);
+            if (!Inside(x, y)) { vxNext[k] = 0; vyNext[k] = 0; continue; }
+            float px = x - vx[k] * dt * n;
+            float py = y - vy[k] * dt * n;
+            vxNext[k] = Sample(vx, px, py);
+            vyNext[k] = Sample(vy, px, py);
+        }
+        Swap(ref vx, ref vxNext); Swap(ref vy, ref vyNext);
+
+        // Incompressibility projection with circular no-flow boundary.
+        for (int y = 1; y < n - 1; y++)
+        for (int x = 1; x < n - 1; x++)
+        {
+            int k = At(x, y);
+            if (!Inside(x, y)) { divergence[k] = 0; pressure[k] = 0; continue; }
+            float left = Inside(x - 1, y) ? vx[At(x - 1, y)] : 0f;
+            float right = Inside(x + 1, y) ? vx[At(x + 1, y)] : 0f;
+            float down = Inside(x, y - 1) ? vy[At(x, y - 1)] : 0f;
+            float up = Inside(x, y + 1) ? vy[At(x, y + 1)] : 0f;
+            divergence[k] = (right - left + up - down) * (0.5f * n);
+            pressure[k] = 0;
+        }
+
+        for (int iteration = 0; iteration < pressureIterations; iteration++)
+        {
+            for (int y = 1; y < n - 1; y++)
+            for (int x = 1; x < n - 1; x++)
+            {
+                int k = At(x, y);
+                if (!Inside(x, y)) { pressureNext[k] = 0; continue; }
+                float sum = 0;
+                int count = 0;
+                if (Inside(x-1,y)) { sum += pressure[At(x-1,y)]; count++; }
+                if (Inside(x+1,y)) { sum += pressure[At(x+1,y)]; count++; }
+                if (Inside(x,y-1)) { sum += pressure[At(x,y-1)]; count++; }
+                if (Inside(x,y+1)) { sum += pressure[At(x,y+1)]; count++; }
+                pressureNext[k] = count > 0 ? (sum - divergence[k] / (n*n)) / count : 0;
+            }
+            Swap(ref pressure, ref pressureNext);
+        }
+
+        float damping = Mathf.Exp(-velocityDamping * dt);
+        for (int y = 1; y < n - 1; y++)
+        for (int x = 1; x < n - 1; x++)
+        {
+            int k = At(x,y);
+            if (!Inside(x,y)) { vx[k]=0; vy[k]=0; continue; }
+            float lp = Inside(x-1,y) ? pressure[At(x-1,y)] : pressure[k];
+            float rp = Inside(x+1,y) ? pressure[At(x+1,y)] : pressure[k];
+            float dp = Inside(x,y-1) ? pressure[At(x,y-1)] : pressure[k];
+            float up = Inside(x,y+1) ? pressure[At(x,y+1)] : pressure[k];
+            vx[k] = (vx[k] - (rp - lp) * (0.5f * n)) * damping;
+            vy[k] = (vy[k] - (up - dp) * (0.5f * n)) * damping;
+            if (!Inside(x-1,y) || !Inside(x+1,y)) vx[k] = 0;
+            if (!Inside(x,y-1) || !Inside(x,y+1)) vy[k] = 0;
+        }
+
+        // Advect milk, then introduce a small local diffusion.
+        for (int y = 1; y < n-1; y++)
+        for (int x = 1; x < n-1; x++)
+        {
+            int k = At(x,y);
+            if (!Inside(x,y)) { milkNext[k] = 0; continue; }
+            float px = x - vx[k] * dt * n;
+            float py = y - vy[k] * dt * n;
+            float moved = Sample(milk, px, py);
+            float neighbors = 0; int count = 0;
+            if (Inside(x-1,y)) {neighbors+=milk[At(x-1,y)];count++;}
+            if (Inside(x+1,y)) {neighbors+=milk[At(x+1,y)];count++;}
+            if (Inside(x,y-1)) {neighbors+=milk[At(x,y-1)];count++;}
+            if (Inside(x,y+1)) {neighbors+=milk[At(x,y+1)];count++;}
+            float mix = count > 0 ? neighbors / count : moved;
+            milkNext[k] = Mathf.Clamp01(Mathf.Lerp(moved, mix, diffusion) * Mathf.Exp(-concentrationDamping * dt));
+        }
+        Swap(ref milk, ref milkNext);
+        dirty = true;
+    }
+
+    private static void Swap(ref float[] a, ref float[] b) { float[] tmp = a; a = b; b = tmp; }
+
+    private void RenderOutput()
+    {
+        if (!dirty) return;
+        Color bg = coffeeColor, fg = foamColor;
+        for (int y = 0; y < n; y++)
+        for (int x = 0; x < n; x++)
+        {
+            int k = At(x,y);
+            float amount = Inside(x,y) ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(foamEdgeThreshold, 0.65f, milk[k])) : 0f;
+            Color c = foamOnly ? fg : Color.Lerp(bg, fg, amount);
+            c.a = Inside(x,y) ? (foamOnly ? amount : 1f) : 0f;
+            pixels[k] = c;
+        }
+        result.SetPixels32(pixels);
+        result.Apply(false, false);
+        dirty = false;
+    }
+
+    public void ResetFluid()
+    {
+        if (milk == null) return;
+        System.Array.Clear(milk,0,milk.Length);
+        System.Array.Clear(milkNext,0,milkNext.Length);
+        System.Array.Clear(vx,0,vx.Length);
+        System.Array.Clear(vy,0,vy.Length);
+        System.Array.Clear(vxNext,0,vxNext.Length);
+        System.Array.Clear(vyNext,0,vyNext.Length);
+        System.Array.Clear(pressure,0,pressure.Length);
+        System.Array.Clear(pressureNext,0,pressureNext.Length);
+        System.Array.Clear(divergence,0,divergence.Length);
+        accumulator=0f;
+        dirty=true;
+        RenderOutput();
+    }
+
+    private void OnDestroy()
+    {
+        if (result != null) Destroy(result);
+    }
+}
