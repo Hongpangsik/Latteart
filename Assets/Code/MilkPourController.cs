@@ -12,6 +12,15 @@ public class MilkPourController : MonoBehaviour
     [SerializeField] private bool requirePinchToPour = false;
     private bool pinchPourAllowed;
 
+    public void SetRequirePinchToPour(bool required)
+    {
+        requirePinchToPour = required;
+        pinchPourAllowed = false;
+        isPouring = false;
+        IsHittingSurface = false;
+        if (milkStream != null) milkStream.enabled = false;
+    }
+
     public void SetPinchPourAllowed(bool allowed)
     {
         pinchPourAllowed = allowed;
