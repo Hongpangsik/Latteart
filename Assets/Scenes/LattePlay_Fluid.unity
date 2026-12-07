@@ -2402,6 +2402,9 @@ MonoBehaviour:
   targetRenderer: {fileID: 925751034}
   textureProperty: _LatteArtTexture
   foamOnly: 1
+  pullRadius: 0.18
+  pullStrength: 7
+  mixingStrength: 0.45
   coffeeColor: {r: 0.18, g: 0.075, b: 0.035, a: 1}
   foamColor: {r: 0.99, g: 0.92, b: 0.77, a: 1}
 --- !u!114 &8999999996
