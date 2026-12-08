@@ -53,7 +53,7 @@ public class LatteFoamPitcherInput : MonoBehaviour
             fluid.PullThrough(previous, uv, strength * pull);
         pullActive = wantsPull;
         if (surfaceStrength > 0.01f)
-            fluid.InjectAlongPath(tracking ? previous : uv, uv, motion, surfaceStrength * Mathf.Lerp(1f, 0.3f, pull), radiusScale, Mathf.Lerp(1f, 0.35f, lift));
+            fluid.InjectAlongPath(tracking ? previous : uv, uv, motion, surfaceStrength * Mathf.Lerp(1f, 0.02f, pullActive ? Mathf.Max(0.85f, pull) : pull), radiusScale, Mathf.Lerp(1f, 0.35f, lift));
         previous = uv;
         tracking = strength > 0.01f;
     }
