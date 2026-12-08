@@ -16,6 +16,9 @@ public class LatteLeftHandUI : MonoBehaviour
     private readonly List<RaycastResult> hits = new();
     private bool pinched, armed;
     private GameObject hovered, pressed;
+    private GameObject lastAim;
+    private float lastAimTime;
+    [SerializeField] private bool debugPinch = true;
 
     private void OnDisable() { ClearPointer(); }
     private void ClearPointer()
@@ -26,7 +29,7 @@ public class LatteLeftHandUI : MonoBehaviour
             if (hovered != null) ExecuteEvents.Execute(hovered, e, ExecuteEvents.pointerExitHandler);
             if (pressed != null) ExecuteEvents.Execute(pressed, e, ExecuteEvents.pointerUpHandler);
         }
-        hovered = pressed = null;
+        hovered = pressed = lastAim = null;
         pinched = armed = false;
         if (rayLine != null) rayLine.enabled = false;
     }
@@ -72,8 +75,11 @@ public class LatteLeftHandUI : MonoBehaviour
                 }
             }
         }
+        if (!next && !pinched && target != null) { lastAim = target; lastAimTime = Time.unscaledTime; }
         if (rayLine != null)
         {
+            Color color = next ? Color.green : target != null ? Color.cyan : Color.white;
+            rayLine.startColor = rayLine.endColor = color;
             rayLine.enabled = true;
             rayLine.useWorldSpace = true;
             rayLine.positionCount = 2;
@@ -88,19 +94,22 @@ public class LatteLeftHandUI : MonoBehaviour
         }
         if (next && !pinched && armed)
         {
-            pressed = target;
-            if (pressed != null) ExecuteEvents.Execute(pressed, data, ExecuteEvents.pointerDownHandler);
-        }
-        if (!next && pinched)
-        {
-            GameObject old = pressed;
-            pressed = null;
-            if (old != null)
+            GameObject clickTarget = lastAim != null && Time.unscaledTime - lastAimTime <= 0.2f ? lastAim : target;
+            armed = false;
+            lastAim = null;
+            if (debugPinch) Debug.Log("[LeftHandUI] Pinch distance=" + distance.ToString("F3") + " target=" + (clickTarget != null ? clickTarget.name : "None"));
+            pinched = true;
+            if (clickTarget != null && clickTarget.activeInHierarchy)
             {
-                ExecuteEvents.Execute(old, data, ExecuteEvents.pointerUpHandler);
-                if (old == target) ExecuteEvents.Execute(old, data, ExecuteEvents.pointerClickHandler);
+                data.pointerPress = clickTarget;
+                data.eligibleForClick = true;
+                ExecuteEvents.Execute(clickTarget, data, ExecuteEvents.pointerDownHandler);
+                ExecuteEvents.Execute(clickTarget, data, ExecuteEvents.pointerUpHandler);
+                ExecuteEvents.Execute(clickTarget, data, ExecuteEvents.pointerClickHandler);
             }
+            return;
         }
+        if (!next && pinched && debugPinch) Debug.Log("[LeftHandUI] Released");
         pinched = next;
     }
 }
