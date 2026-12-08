@@ -12,6 +12,10 @@ public class LatteFoamPitcherInput : MonoBehaviour
     [SerializeField] private float nearFoamHeight = 0.12f;
     [SerializeField] private float thinStreamHeight = 0.5f;
     [SerializeField] private float thinRadiusScale = 0.16f;
+    [SerializeField, Min(1f)] private float vrHeightMultiplier = 1.5f;
+    private bool vrHeightMode;
+    public void SetVRHeightMode(bool enabled) { vrHeightMode = enabled; tracking = false; pullActive = false; }
+    private float HeightScale => vrHeightMode ? Mathf.Max(1f, vrHeightMultiplier) : 1f;
     private LatteFoamSimulator fluid;
     private Vector2 previous;
     private bool tracking;
@@ -40,11 +44,11 @@ public class LatteFoamPitcherInput : MonoBehaviour
         Vector3 hit = pour.CurrentSurfacePoint;
         Vector2 uv = surface.WorldToSurfaceUV(hit);
         float height = Mathf.Max(0f, pourPoint.position.y - hit.y);
-        float visibility = 1f - Mathf.InverseLerp(fullVisibilityHeight, noVisibilityHeight, height);
+        float visibility = 1f - Mathf.InverseLerp(fullVisibilityHeight * HeightScale, noVisibilityHeight * HeightScale, height);
         float tilt = Vector3.Angle(pour.transform.up, Vector3.up);
         float strength = Mathf.Lerp(0.35f, 1f, Mathf.InverseLerp(45f, 90f, tilt)) * visibility;
         Vector2 motion = tracking ? Vector2.ClampMagnitude((uv - previous) / Mathf.Max(Time.deltaTime, 0.001f), 3f) : Vector2.zero;
-        float lift = Mathf.InverseLerp(nearFoamHeight, thinStreamHeight, height);
+        float lift = Mathf.InverseLerp(nearFoamHeight * HeightScale, thinStreamHeight * HeightScale, height);
         float radiusScale = Mathf.Lerp(1f, thinRadiusScale, lift);
         float surfaceStrength = strength * Mathf.Lerp(1f, 0.65f, lift);
         float pull = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.55f, 0.9f, lift));
