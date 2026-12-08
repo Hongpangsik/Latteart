@@ -53,12 +53,6 @@ public class LatteArtPainter : MonoBehaviour
     [SerializeField, Range(0f, 1f)]
     private float minPaintVisibility = 0.15f;
 
-    [Header("VR Height Tolerance")]
-    [SerializeField, Min(1f)] private float vrHeightMultiplier = 1.5f;
-    private bool vrHeightMode;
-    public void SetVRHeightMode(bool enabled) { vrHeightMode = enabled; }
-    private float HeightScale => vrHeightMode ? Mathf.Max(1f, vrHeightMultiplier) : 1f;
-
     [Header("Pouring Input")]
     [SerializeField] private MilkPourController milkPourController;
     [SerializeField] private LatteSurfaceMesh latteSurfaceMesh;
@@ -147,7 +141,7 @@ public class LatteArtPainter : MonoBehaviour
         Vector3 hit=milkPourController.CurrentSurfacePoint;
         Vector2 uv=latteSurfaceMesh.WorldToSurfaceUV(hit);
         float height=pourPoint!=null?Mathf.Max(0,pourPoint.position.y-hit.y):0;
-        if(rosettaTurns.Count>=4 && height>=Mathf.Max(rosettaFinishHeight,fullVisibilityDistance+0.12f)*HeightScale) {
+        if(rosettaTurns.Count>=4 && height>=Mathf.Max(rosettaFinishHeight,fullVisibilityDistance+0.12f)) {
             if(Vector2.Distance(uv,rosettaPrevious)>=0.045f) {
                 RenderRosettaShape(true); rosettaFinished=true;
             }
@@ -407,8 +401,8 @@ public class LatteArtPainter : MonoBehaviour
             );
 
             float heightT = Mathf.InverseLerp(
-                nearSurfaceDistance * HeightScale,
-                farSurfaceDistance * HeightScale,
+                nearSurfaceDistance,
+                farSurfaceDistance,
                 distance
             );
 
@@ -641,8 +635,8 @@ public class LatteArtPainter : MonoBehaviour
         );
 
         float t = Mathf.InverseLerp(
-            fullVisibilityDistance * HeightScale,
-            noVisibilityDistance * HeightScale,
+            fullVisibilityDistance,
+            noVisibilityDistance,
             distance
         );
 
