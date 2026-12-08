@@ -112,6 +112,9 @@ public class LatteFoamSimulator : MonoBehaviour
         float dt = Time.deltaTime > 0 ? Mathf.Min(Time.deltaTime, 0.05f) : 0.016f;
         float distance = Vector2.Distance(from, uv);
         if (distance > 0.15f) { from = uv; distance = 0f; motionUVPerSecond = Vector2.zero; }
+        // Narrow moving surface pours while retaining stationary foam expansion.
+        float movingRadius = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.12f, Mathf.Max(0.13f, fullBoostSpeed), motionUVPerSecond.magnitude));
+        r = Mathf.Max(0.003f, r * Mathf.Lerp(1f, 0.72f, movingRadius * Mathf.Clamp01(surfaceFraction)));
         int samples = Mathf.Clamp(Mathf.CeilToInt(distance / Mathf.Max(0.5f/n, r*0.35f)), 1, 32);
         float boost = Mathf.Lerp(1f, Mathf.Min(movingFoamBoost, 1.15f), Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(0.04f,fullBoostSpeed,motionUVPerSecond.magnitude)));
         for (int i = 0; i < samples; i++)
