@@ -185,6 +185,8 @@ public class LatteFoamSimulator : MonoBehaviour
     [SerializeField] private float mixingStrength = 0.15f;
 
     private float[] pullBudget;
+    private float pullContactMemory;
+    [SerializeField, Range(0.02f, 0.15f)] private float finishWakeRadius = 0.075f;
     [SerializeField] private float maxPullDisplacement = 0.095f;
 
     public void BeginPullStroke()
@@ -193,6 +195,7 @@ public class LatteFoamSimulator : MonoBehaviour
         if (pullBudget == null || pullBudget.Length != milk.Length)
             pullBudget = new float[milk.Length];
         System.Array.Clear(pullBudget, 0, pullBudget.Length);
+        pullContactMemory = 0f;
     }
 
     // Local surface displacement by a moving thin stream, not a heart stamp.
@@ -204,7 +207,7 @@ public class LatteFoamSimulator : MonoBehaviour
         float length = delta.magnitude;
         if (length < 0.0001f || length > 0.15f) return;
         Vector2 direction = delta / length;
-        float r = Mathf.Max(0.02f, pullRadius);
+        float r = Mathf.Clamp(pullRadius, 0.02f, finishWakeRadius);
         int xmin = Mathf.Max(1, Mathf.FloorToInt((Mathf.Min(from.x,to.x)-r)*n));
         int xmax = Mathf.Min(n-2, Mathf.CeilToInt((Mathf.Max(from.x,to.x)+r)*n));
         int ymin = Mathf.Max(1, Mathf.FloorToInt((Mathf.Min(from.y,to.y)-r)*n));
@@ -217,7 +220,8 @@ public class LatteFoamSimulator : MonoBehaviour
             Vector2 q = Vector2.Lerp(from,to,(float)j/samples);
             contact = Mathf.Max(contact, Sample(foam,q.x*n-0.5f,q.y*n-0.5f));
         }
-        strength *= Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(0.08f,0.35f,contact));
+        pullContactMemory = Mathf.Max(contact, pullContactMemory * Mathf.Exp(-length / 0.045f));
+        strength *= Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(0.04f,0.25f,pullContactMemory));
         if (strength < 0.001f) return;
         System.Array.Copy(foam, foamNext, foam.Length);
         for (int y=ymin; y<=ymax; y++)
@@ -232,8 +236,8 @@ public class LatteFoamSimulator : MonoBehaviour
             // Concentrate displacement near the stream while preserving the shoulders.
             weight = weight * (0.65f + 0.35f * weight);
             int k = At(x,y);
-            float remaining = Mathf.Max(0f,maxPullDisplacement-pullBudget[k]);
-            float shift = Mathf.Min(remaining, Mathf.Min(r*0.20f,length*pullStrength*strength*weight*0.85f));
+            float remaining = Mathf.Max(0f,Mathf.Min(maxPullDisplacement,0.045f)-pullBudget[k]);
+            float shift = Mathf.Min(remaining, Mathf.Min(r*0.20f,length*pullStrength*strength*weight*0.55f));
             if (shift <= 0f) continue;
             pullBudget[k] += shift;
             // The center travels faster than the shoulders, producing a tapered wake.
