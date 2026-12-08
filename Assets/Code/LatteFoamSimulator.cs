@@ -37,6 +37,8 @@ public class LatteFoamSimulator : MonoBehaviour
     [SerializeField, Range(0f, 1f)] private float foamEdgePreservation = 0.8f;
     [SerializeField, Range(1f, 2f)] private float movingFoamBoost = 1.15f;
     [SerializeField, Range(0f, 2f)] private float foamDirectionalDisplacement = 0.65f;
+    [SerializeField, Range(0.3f, 0.9f)] private float foamWhiteThreshold = 0.48f;
+    [SerializeField, Range(0f, 1f)] private float movingRadialReduction = 0.35f;
     [SerializeField, Min(0.01f)] private float fullBoostSpeed = 0.65f;
     private float[] foam, foamNext, foamAdvected;
     private float[] milk, milkNext, vx, vy, vxNext, vyNext, pressure, pressureNext, divergence;
@@ -154,7 +156,8 @@ public class LatteFoamSimulator : MonoBehaviour
     {
         if (strength <= 0f || foamDisplacement <= 0f) return;
         float reach = radius * foamPushRadiusScale;
-        float expansion = Mathf.Min(0.2f, foamDisplacement * strength * dt);
+        float moving = Mathf.Clamp01(motion.magnitude / Mathf.Max(0.01f, fullBoostSpeed));
+        float expansion = Mathf.Min(0.2f, foamDisplacement * strength * dt * Mathf.Lerp(1f, movingRadialReduction, moving));
         int xmin = Mathf.Max(1, Mathf.FloorToInt((uv.x - reach) * n));
         int xmax = Mathf.Min(n - 2, Mathf.CeilToInt((uv.x + reach) * n));
         int ymin = Mathf.Max(1, Mathf.FloorToInt((uv.y - reach) * n));
@@ -387,7 +390,7 @@ public class LatteFoamSimulator : MonoBehaviour
         for (int x = 0; x < n; x++)
         {
             int k = At(x,y);
-            float amount = Inside(x,y) ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(foamEdgeThreshold, 0.65f, foam[k])) : 0f;
+            float amount = Inside(x,y) ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(foamEdgeThreshold, Mathf.Max(foamEdgeThreshold + 0.05f, foamWhiteThreshold), foam[k])) : 0f;
             Color c = foamOnly ? fg : Color.Lerp(bg, fg, amount);
             c.a = Inside(x,y) ? (foamOnly ? amount : 1f) : 0f;
             pixels[k] = c;
