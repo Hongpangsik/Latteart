@@ -26,6 +26,67 @@ public class LatteStageController : MonoBehaviour
     [SerializeField] private bool startWithHandTracking;
     [SerializeField] private GameObject mouseCamera;
     [SerializeField] private GameObject xrOrigin;
+    [Header("VR Canvas")]
+    [SerializeField] private Canvas stageCanvas;
+    [SerializeField] private Camera xrUICamera;
+    [SerializeField, Min(0.3f)] private float vrUIDistance = 1.5f;
+    [SerializeField, Min(0.2f)] private float vrUIWidth = 1.4f;
+    [SerializeField] private float vrUIVerticalOffset = 0.15f;
+    private Transform canvasParent;
+    private Vector3 canvasPosition, canvasScale;
+    private Quaternion canvasRotation;
+    private Vector2 canvasSize, canvasAnchorMin, canvasAnchorMax, canvasPivot;
+    private Vector3 canvasAnchoredPosition;
+    private RenderMode canvasRenderMode;
+    private Camera canvasCamera;
+    private bool canvasCached;
+    private void SwitchCanvas(bool hand)
+    {
+        if (stageCanvas == null) return;
+        RectTransform rect = (RectTransform)stageCanvas.transform;
+        if (!canvasCached)
+        {
+            canvasParent = rect.parent;
+            canvasPosition = rect.localPosition;
+            canvasRotation = rect.localRotation;
+            canvasScale = rect.localScale;
+            canvasSize = rect.rect.size;
+            canvasAnchorMin = rect.anchorMin;
+            canvasAnchorMax = rect.anchorMax;
+            canvasPivot = rect.pivot;
+            canvasAnchoredPosition = rect.anchoredPosition3D;
+            canvasRenderMode = stageCanvas.renderMode;
+            canvasCamera = stageCanvas.worldCamera;
+            canvasCached = true;
+        }
+        if (hand)
+        {
+            Camera cam = xrUICamera != null ? xrUICamera : (xrOrigin != null ? xrOrigin.GetComponentInChildren<Camera>(true) : null);
+            if (cam == null) { Debug.LogWarning("Assign XR UI Camera."); return; }
+            stageCanvas.renderMode = RenderMode.WorldSpace;
+            stageCanvas.worldCamera = cam;
+            rect.SetParent(cam.transform, false);
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = canvasSize.x > 0 && canvasSize.y > 0 ? canvasSize : new Vector2(1920,1080);
+            rect.localPosition = new Vector3(0f, vrUIVerticalOffset, vrUIDistance);
+            rect.localRotation = Quaternion.identity;
+            rect.localScale = Vector3.one * (vrUIWidth / rect.sizeDelta.x);
+        }
+        else
+        {
+            rect.SetParent(canvasParent, false);
+            stageCanvas.renderMode = canvasRenderMode;
+            stageCanvas.worldCamera = canvasCamera;
+            rect.anchorMin = canvasAnchorMin;
+            rect.anchorMax = canvasAnchorMax;
+            rect.pivot = canvasPivot;
+            rect.sizeDelta = canvasSize;
+            rect.localRotation = canvasRotation;
+            rect.localScale = canvasScale;
+            rect.localPosition = canvasPosition;
+            rect.anchoredPosition3D = canvasAnchoredPosition;
+        }
+    }
     private bool handMode;
     public void UseMouse() => SetInputMode(false);
     public void UseHandTracking() => SetInputMode(true);
@@ -46,6 +107,7 @@ public class LatteStageController : MonoBehaviour
             if (hand) { mouseCamera.SetActive(false); xrOrigin.SetActive(true); }
             else { xrOrigin.SetActive(false); mouseCamera.SetActive(true); }
         }
+        SwitchCanvas(hand);
         if (hand) handInput.enabled = true;
         else mouseInput.enabled = true;
     }
