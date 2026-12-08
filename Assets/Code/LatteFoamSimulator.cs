@@ -35,7 +35,8 @@ public class LatteFoamSimulator : MonoBehaviour
     [SerializeField, Range(0f, 3f)] private float foamDisplacement = 1.2f;
     [SerializeField, Range(1f, 3f)] private float foamPushRadiusScale = 1.8f;
     [SerializeField, Range(0f, 1f)] private float foamEdgePreservation = 0.8f;
-    [SerializeField, Range(1f, 2f)] private float movingFoamBoost = 1.5f;
+    [SerializeField, Range(1f, 2f)] private float movingFoamBoost = 1.15f;
+    [SerializeField, Range(0f, 2f)] private float foamDirectionalDisplacement = 0.65f;
     [SerializeField, Min(0.01f)] private float fullBoostSpeed = 0.65f;
     private float[] foam, foamNext, foamAdvected;
     private float[] milk, milkNext, vx, vy, vxNext, vyNext, pressure, pressureNext, divergence;
@@ -110,7 +111,7 @@ public class LatteFoamSimulator : MonoBehaviour
         float distance = Vector2.Distance(from, uv);
         if (distance > 0.15f) { from = uv; distance = 0f; motionUVPerSecond = Vector2.zero; }
         int samples = Mathf.Clamp(Mathf.CeilToInt(distance / Mathf.Max(0.5f/n, r*0.35f)), 1, 32);
-        float boost = Mathf.Lerp(1f, movingFoamBoost, Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(0.04f,fullBoostSpeed,motionUVPerSecond.magnitude)));
+        float boost = Mathf.Lerp(1f, Mathf.Min(movingFoamBoost, 1.15f), Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(0.04f,fullBoostSpeed,motionUVPerSecond.magnitude)));
         for (int i = 0; i < samples; i++)
         {
             Vector2 point = samples == 1 ? uv : Vector2.Lerp(from,uv,(i+0.5f)/samples);
@@ -122,7 +123,7 @@ public class LatteFoamSimulator : MonoBehaviour
 
     private void InjectSample(Vector2 uv, Vector2 motionUVPerSecond, float intensity, float r, float pushScale, float surfaceFraction, float dt, float boost)
     {
-        DisplaceFoam(uv, r, intensity * Mathf.Clamp01(surfaceFraction) * pushScale, dt);
+        DisplaceFoam(uv, r, intensity * Mathf.Clamp01(surfaceFraction) * pushScale, dt, motionUVPerSecond);
         int xmin = Mathf.Max(1, Mathf.FloorToInt((uv.x - r) * n));
         int xmax = Mathf.Min(n - 2, Mathf.CeilToInt((uv.x + r) * n));
         int ymin = Mathf.Max(1, Mathf.FloorToInt((uv.y - r) * n));
@@ -149,7 +150,7 @@ public class LatteFoamSimulator : MonoBehaviour
 
     // Expand existing surface foam locally before depositing fresh foam.
     // Inverse radial mapping avoids holes from forward splatting.
-    private void DisplaceFoam(Vector2 uv, float radius, float strength, float dt)
+    private void DisplaceFoam(Vector2 uv, float radius, float strength, float dt, Vector2 motion)
     {
         if (strength <= 0f || foamDisplacement <= 0f) return;
         float reach = radius * foamPushRadiusScale;
@@ -168,7 +169,8 @@ public class LatteFoamSimulator : MonoBehaviour
             float t = offset.magnitude / reach;
             if (t >= 1f) continue;
             float weight = 1f - Mathf.SmoothStep(0f, 1f, t);
-            Vector2 source = uv + offset / (1f + expansion * weight);
+            Vector2 shift = Vector2.ClampMagnitude(motion * (foamDirectionalDisplacement * strength * dt), radius * 0.18f);
+            Vector2 source = uv + offset / (1f + expansion * weight) - shift * weight;
             foamNext[At(x,y)] = Sample(foam, source.x * n - 0.5f, source.y * n - 0.5f);
         }
         Swap(ref foam, ref foamNext);
