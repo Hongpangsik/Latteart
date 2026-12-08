@@ -19,6 +19,8 @@ public class LatteFoamPitcherInput : MonoBehaviour
 
     private void Awake() { fluid = GetComponent<LatteFoamSimulator>(); }
 
+    private void OnEnable() { tracking = false; pullActive = false; }
+
     private void LateUpdate()
     {
         if (Input.GetKeyDown(KeyCode.C)) { fluid.ResetFluid(); tracking = false; pullActive = false; return; }
