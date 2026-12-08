@@ -24,6 +24,8 @@ public class LatteStageController : MonoBehaviour
     [SerializeField] private LatteHandPitcherBridge handInput;
     [SerializeField] private MilkPourController milkInput;
     [SerializeField] private bool startWithHandTracking;
+    [SerializeField] private GameObject mouseCamera;
+    [SerializeField] private GameObject xrOrigin;
     private bool handMode;
     public void UseMouse() => SetInputMode(false);
     public void UseHandTracking() => SetInputMode(true);
@@ -39,6 +41,11 @@ public class LatteStageController : MonoBehaviour
         handInput.enabled = false;
         milkInput.SetRequirePinchToPour(hand);
         handMode = hand;
+        if (mouseCamera != null && xrOrigin != null)
+        {
+            if (hand) { mouseCamera.SetActive(false); xrOrigin.SetActive(true); }
+            else { xrOrigin.SetActive(false); mouseCamera.SetActive(true); }
+        }
         if (hand) handInput.enabled = true;
         else mouseInput.enabled = true;
     }
