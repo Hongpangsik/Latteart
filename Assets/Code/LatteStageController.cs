@@ -102,6 +102,10 @@ public class LatteStageController : MonoBehaviour
         handInput.enabled = false;
         milkInput.SetRequirePinchToPour(hand);
         handMode = hand;
+        if (legacyPainter != null) legacyPainter.SetVRHeightMode(hand);
+        if (foamInput != null) foamInput.SetVRHeightMode(hand);
+        var heart = legacyHeartController != null ? legacyHeartController : (legacyPainter != null ? legacyPainter.GetComponent<LatteHeartController>() : null);
+        if (heart != null) heart.SetVRHeightMode(hand);
         if (mouseCamera != null && xrOrigin != null)
         {
             if (hand) { mouseCamera.SetActive(false); xrOrigin.SetActive(true); }
