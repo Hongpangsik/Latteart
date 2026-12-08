@@ -38,9 +38,6 @@ public class LatteHeartController : MonoBehaviour
     // 거품 중심에서 허용할 최대 거리 (UV)
     [SerializeField] private float centerPassTolerance = 0.04f;
 
-    [SerializeField, Min(1f)] private float vrHeightMultiplier = 1.5f;
-    private bool vrHeightMode;
-    public void SetVRHeightMode(bool enabled) { vrHeightMode = enabled; }
     private bool isFinishing;
     private bool heartFinishDetected;
     private bool passedFoamCenter;
@@ -181,7 +178,7 @@ public class LatteHeartController : MonoBehaviour
         );
 
         // 피처가 낮아지면 마무리 동작 후보 초기화
-        if (height < finishHeight * (vrHeightMode ? Mathf.Max(1f, vrHeightMultiplier) : 1f))
+        if (height < finishHeight)
         {
             isFinishing = false;
             passedFoamCenter = false;
