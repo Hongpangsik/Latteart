@@ -87,6 +87,27 @@ public class LatteStageController : MonoBehaviour
             rect.anchoredPosition3D = canvasAnchoredPosition;
         }
     }
+    [Header("VR Cup Placement")]
+    [SerializeField] private Transform latteCup;
+    [SerializeField] private float vrCupY = 0.88461f;
+    [SerializeField] private float vrCupZ = -2.5321f;
+    private Vector3 originalCupPosition;
+    private bool cupPositionCached;
+    private void SwitchCupPosition(bool hand)
+    {
+        if (latteCup == null)
+        {
+            var cup = GameObject.Find("LatteCup");
+            if (cup != null) latteCup = cup.transform;
+        }
+        if (latteCup == null) return;
+        if (!cupPositionCached)
+        {
+            originalCupPosition = latteCup.position;
+            cupPositionCached = true;
+        }
+        latteCup.position = hand ? new Vector3(originalCupPosition.x, vrCupY, vrCupZ) : originalCupPosition;
+    }
     private bool handMode;
     public void UseMouse() => SetInputMode(false);
     public void UseHandTracking() => SetInputMode(true);
@@ -102,10 +123,7 @@ public class LatteStageController : MonoBehaviour
         handInput.enabled = false;
         milkInput.SetRequirePinchToPour(hand);
         handMode = hand;
-        if (legacyPainter != null) legacyPainter.SetVRHeightMode(hand);
-        if (foamInput != null) foamInput.SetVRHeightMode(hand);
-        var heart = legacyHeartController != null ? legacyHeartController : (legacyPainter != null ? legacyPainter.GetComponent<LatteHeartController>() : null);
-        if (heart != null) heart.SetVRHeightMode(hand);
+        SwitchCupPosition(hand);
         if (mouseCamera != null && xrOrigin != null)
         {
             if (hand) { mouseCamera.SetActive(false); xrOrigin.SetActive(true); }
