@@ -246,7 +246,9 @@ public class LatteFoamSimulator : MonoBehaviour
             // The center travels faster than the shoulders, producing a tapered wake.
             Vector2 lateral = new Vector2(-direction.y, direction.x);
             float side = Vector2.Dot(p-nearest,lateral);
-            float inward = Mathf.Clamp(side/r,-1f,1f)*shift*0.25f;
+            // Bend the shoulders toward the stream, without widening the mixing core.
+            float shoulder = Mathf.Sin(Mathf.PI * Mathf.Clamp01(Mathf.Abs(side)/r));
+            float inward = Mathf.Sign(side) * shift * (0.25f * Mathf.Clamp01(Mathf.Abs(side)/r) + 0.40f * shoulder);
             Vector2 source = p-direction*shift+lateral*inward;
             float moved = Sample(foam,source.x*n-0.5f,source.y*n-0.5f);
             // A narrow mixing core reduces surface foam without erasing the whole stroke.
