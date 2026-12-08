@@ -20,11 +20,20 @@ public class LatteHandPitcherBridge : MonoBehaviour
     [SerializeField] private Vector3 localPositionOffset;
     [SerializeField] private Vector3 localEulerOffset;
 
+    [SerializeField, Min(0.01f)] private float vrPitcherScale = 1f;
+    private Vector3 originalScale;
+    private bool scaleApplied;
     private XRHandSubsystem subsystem;
     private bool hasPose;
 
     private void OnEnable()
     {
+        if (pitcher != null && !scaleApplied)
+        {
+            originalScale = pitcher.localScale;
+            pitcher.localScale = originalScale * vrPitcherScale;
+            scaleApplied = true;
+        }
         var subsystems = new List<XRHandSubsystem>();
         SubsystemManager.GetSubsystems(subsystems);
         subsystem = subsystems.Count > 0 ? subsystems[0] : null;
@@ -97,6 +106,8 @@ public class LatteHandPitcherBridge : MonoBehaviour
 
     private void OnDisable()
     {
+        if (scaleApplied && pitcher != null) pitcher.localScale = originalScale;
+        scaleApplied = false;
         StopPouring();
     }
 }
