@@ -208,7 +208,7 @@ public class LatteFoamSimulator : MonoBehaviour
         if (length < 0.0001f || length > 0.15f) return;
         Vector2 direction = delta / length;
         float coreRadius = Mathf.Clamp(pullRadius, 0.02f, finishWakeRadius);
-        float r = Mathf.Max(coreRadius, Mathf.Min(pullRadius, coreRadius * 2.2f));
+        float r = Mathf.Max(coreRadius, Mathf.Min(pullRadius, coreRadius * 1.8f));
         int xmin = Mathf.Max(1, Mathf.FloorToInt((Mathf.Min(from.x,to.x)-r)*n));
         int xmax = Mathf.Min(n-2, Mathf.CeilToInt((Mathf.Max(from.x,to.x)+r)*n));
         int ymin = Mathf.Max(1, Mathf.FloorToInt((Mathf.Min(from.y,to.y)-r)*n));
@@ -235,7 +235,7 @@ public class LatteFoamSimulator : MonoBehaviour
             if (distance >= r) continue;
             float coreWeight = 1f-Mathf.SmoothStep(0f,1f,Mathf.Clamp01(distance/coreRadius));
             float shoulderWeight = 1f-Mathf.SmoothStep(0f,1f,distance/r);
-            float weight = Mathf.Max(coreWeight, shoulderWeight * 0.55f);
+            float weight = Mathf.Max(coreWeight, shoulderWeight * 0.38f);
             // Concentrate displacement near the stream while preserving the shoulders.
             weight = weight * (0.65f + 0.35f * weight);
             int k = At(x,y);
