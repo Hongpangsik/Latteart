@@ -49,12 +49,42 @@ public class LatteStageController : MonoBehaviour
         if (hand) handInput.enabled = true;
         else mouseInput.enabled = true;
     }
+    [Header("Practice Drawing Modes")]
+    [SerializeField] private LatteFoamPitcherInput foamInput;
+    [SerializeField] private LatteHeartController legacyHeartController;
+    public void UseHeartDrawing() => SetDrawingMode(0);
+    public void UseRosettaDrawing() => SetDrawingMode(1);
+    public void UseFluidDrawing() => SetDrawingMode(2);
+    private void SetDrawingMode(int mode)
+    {
+        if (busy || stage != Stage.Practice) return;
+        if (legacyPainter == null || foamSimulator == null || foamInput == null ||
+            legacyPainter.DrawingTexture == null || foamSimulator.OutputTexture == null)
+        {
+            Debug.LogWarning("Assign and initialize both practice drawing systems.");
+            return;
+        }
+        foamInput.enabled = false;
+        foamSimulator.enabled = false;
+        legacyPainter.enabled = false;
+        if (legacyHeartController != null) legacyHeartController.enabled = false;
+        useFoam = mode == 2;
+        legacyPainter.SetPatternMode(mode == 1 ? LatteArtPainter.PatternMode.Rosetta : LatteArtPainter.PatternMode.Heart);
+        foamSimulator.ResetFluid();
+        foamSimulator.BindSurfaceTexture(useFoam ? (Texture)foamSimulator.OutputTexture : legacyPainter.DrawingTexture);
+        if (useFoam) { foamSimulator.enabled = true; foamInput.enabled = true; }
+        else {
+            legacyPainter.enabled = true;
+            if (legacyHeartController != null) legacyHeartController.enabled = mode == 0;
+        }
+    }
     private Texture2D submitted;
     private bool busy;
     private void Start()
     {
         if(mouseInput != null && handInput != null && milkInput != null)
             SetInputMode(startWithHandTracking);
+        if(stage == Stage.Practice && foamSimulator != null && foamInput != null) UseHeartDrawing();
         if(resultUI != null) resultUI.Hide();
         if(targetPreview != null) { targetPreview.texture = referenceImage; targetPreview.gameObject.SetActive(stage != Stage.Practice && referenceImage != null); }
     }
@@ -80,6 +110,8 @@ public class LatteStageController : MonoBehaviour
                 if(Mathf.Max(h,r)>=recognitionThreshold) pattern=h>=r?"하트 패턴":"로제타 패턴";
             }
             submitted = snapshot; snapshot = null;
+            if(stage == Stage.Practice && foamInput != null) foamInput.enabled = false;
+            if(stage == Stage.Practice && foamSimulator != null) foamSimulator.enabled = false;
             if(mouseInput != null) mouseInput.enabled = false;
             if(handInput != null) handInput.enabled = false;
             if(pauseOnSubmit != null) foreach(var behaviour in pauseOnSubmit) if(behaviour != null && behaviour != this) behaviour.enabled = false;
