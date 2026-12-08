@@ -145,7 +145,7 @@ public class LatteStageController : MonoBehaviour
     private void Start()
     {
         if(mouseInput != null && handInput != null && milkInput != null)
-            SetInputMode(startWithHandTracking);
+            SetInputMode(startWithHandTracking || Application.platform == RuntimePlatform.Android || UnityEngine.XR.XRSettings.isDeviceActive);
         if(stage == Stage.Practice && foamSimulator != null && foamInput != null) UseHeartDrawing();
         if(resultUI != null) resultUI.Hide();
         if(targetPreview != null) { targetPreview.texture = referenceImage; targetPreview.gameObject.SetActive(stage != Stage.Practice && referenceImage != null); }
