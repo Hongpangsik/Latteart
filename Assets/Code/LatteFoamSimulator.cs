@@ -412,6 +412,15 @@ public class LatteFoamSimulator : MonoBehaviour
         dirty = false;
     }
 
+    public void BindSurfaceTexture(Texture texture)
+    {
+        if (targetRenderer == null || texture == null) return;
+        if (properties == null) properties = new MaterialPropertyBlock();
+        targetRenderer.GetPropertyBlock(properties);
+        properties.SetTexture(textureProperty, texture);
+        targetRenderer.SetPropertyBlock(properties);
+    }
+
     public void ResetFluid()
     {
         if (milk == null) return;
