@@ -12,14 +12,17 @@ EditorBuildSettings:
     path: Assets/Scenes/LattePlay.unity
     guid: 964d405cf622ddb41ae7d11a2dc8a210
   - enabled: 1
+    path: Assets/Scenes/MainTitle.unity
+    guid: 0f327c358f59d014fa18c570ae86581c
+  - enabled: 1
     path: Assets/Scenes/LattePlay_Heart.unity
     guid: ba430a2194fe55a44a20f0be9c4e0964
   - enabled: 1
     path: Assets/Scenes/LattePlay_Practice.unity
-    guid: cc4e3f86ef3c250499728ba4b529bf62
+    guid: 2422191a67a83b7449111405bf7f2730
   - enabled: 1
     path: Assets/Scenes/LattePlay_Rosetta.unity
-    guid: a99e223dd048bcd409a19cc0a3ff8c29
+    guid: 52677503b1734b5488a9aa550878a5f4
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
     com.unity.xr.arfoundation.simulation_settings: {fileID: 11400000, guid: 084be916bd402bd4eb58e3b40ed45b5c, type: 2}
