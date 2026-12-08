@@ -207,7 +207,8 @@ public class LatteFoamSimulator : MonoBehaviour
         float length = delta.magnitude;
         if (length < 0.0001f || length > 0.15f) return;
         Vector2 direction = delta / length;
-        float r = Mathf.Clamp(pullRadius, 0.02f, finishWakeRadius);
+        float coreRadius = Mathf.Clamp(pullRadius, 0.02f, finishWakeRadius);
+        float r = Mathf.Max(coreRadius, Mathf.Min(pullRadius, coreRadius * 1.8f));
         int xmin = Mathf.Max(1, Mathf.FloorToInt((Mathf.Min(from.x,to.x)-r)*n));
         int xmax = Mathf.Min(n-2, Mathf.CeilToInt((Mathf.Max(from.x,to.x)+r)*n));
         int ymin = Mathf.Max(1, Mathf.FloorToInt((Mathf.Min(from.y,to.y)-r)*n));
@@ -232,12 +233,14 @@ public class LatteFoamSimulator : MonoBehaviour
             Vector2 nearest = from + direction * Mathf.Clamp(Vector2.Dot(p-from,direction),0f,length);
             float distance = Vector2.Distance(p,nearest);
             if (distance >= r) continue;
-            float weight = 1f-Mathf.SmoothStep(0f,1f,distance/r);
+            float coreWeight = 1f-Mathf.SmoothStep(0f,1f,Mathf.Clamp01(distance/coreRadius));
+            float shoulderWeight = 1f-Mathf.SmoothStep(0f,1f,distance/r);
+            float weight = Mathf.Max(coreWeight, shoulderWeight * 0.38f);
             // Concentrate displacement near the stream while preserving the shoulders.
             weight = weight * (0.65f + 0.35f * weight);
             int k = At(x,y);
             float remaining = Mathf.Max(0f,Mathf.Min(maxPullDisplacement,0.045f)-pullBudget[k]);
-            float shift = Mathf.Min(remaining, Mathf.Min(r*0.20f,length*pullStrength*strength*weight*0.55f));
+            float shift = Mathf.Min(remaining, Mathf.Min(coreRadius*0.20f,length*pullStrength*strength*weight*0.55f));
             if (shift <= 0f) continue;
             pullBudget[k] += shift;
             // The center travels faster than the shoulders, producing a tapered wake.
@@ -247,7 +250,7 @@ public class LatteFoamSimulator : MonoBehaviour
             Vector2 source = p-direction*shift+lateral*inward;
             float moved = Sample(foam,source.x*n-0.5f,source.y*n-0.5f);
             // A narrow mixing core reduces surface foam without erasing the whole stroke.
-            float core = Mathf.Exp(-distance*distance/(r*r*0.045f));
+            float core = Mathf.Exp(-distance*distance/(coreRadius*coreRadius*0.045f));
             foamNext[At(x,y)] = Mathf.Clamp01(moved*Mathf.Exp(-mixingStrength*shift*core));
         }
         Swap(ref foam,ref foamNext);
