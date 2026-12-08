@@ -1,10 +1,6 @@
 using UnityEngine;
 
-/// <summary>
-/// Independent CPU fluid prototype. No dependency on the legacy heart renderer.
-/// Simulates milk concentration and a damped velocity field inside a circular cup.
-/// Intended for PC validation before considering a compute-shader backend.
-/// </summary>
+
 public class LatteFoamSimulator : MonoBehaviour
 {
     [Header("Simulation")]
